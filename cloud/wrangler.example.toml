@@ -1,0 +1,15 @@
+# Copy to wrangler.toml only after provisioning a separate D1 database.
+# Do not deploy the existing owner-only worker to a public endpoint.
+name = "undertag"
+main = "dist/server/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+preview_urls = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "undertag"
+database_id = "REPLACE_WITH_PROVISIONED_DATABASE_ID"
+
+[build]
+command = "npm run build"
