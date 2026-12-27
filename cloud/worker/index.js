@@ -1,3 +1,4 @@
+import {scope,archive,seriesFor} from './tracking.js';
 import html from './index.html';
 import client from './app.js';
 import style from './style.css';
@@ -21,12 +22,15 @@ export default {
   if(request.method==='POST'&&(request.headers.get('content-type')!=='application/json'||(request.headers.has('Origin')&&request.headers.get('Origin')!==u.origin)))return json({},403);
   await init(db);
   if(request.method==='GET'){
+    if(path==='/archive')return json(await archive(db,u));
     if(path==='/data')return json(await read(db,env));
     if(path==='/key')return json({key:(await keys(db)).publicKey});
     if(/^\/history\/[a-f0-9]{24}$/.test(path)){
       const id=path.split('/')[2],p=await points(db,id),row=await db.prepare('SELECT value,active FROM offers WHERE id=?').bind(id).first();
       const item=row&&JSON.parse(row.value);
-      return json({points:p,week:outlook(p,7),month:outlook(p,30),stats:stats(p,now(),row?.active&&item.price?item.seen:null)});
+      const offer=row&&JSON.parse(row.value),target=offer?await db.prepare('SELECT * FROM targets WHERE scope=?').bind(scope(offer)).first():null;
+      const timeline=await seriesFor(db,id);
+      return json({offer,target,timeline,points:p,week:outlook(p,7),month:outlook(p,30),stats:stats(p,now(),row?.active&&item.price?item.seen:null)});
     }
     try{
       if(path==='/compare')return json(await game(u.searchParams.get('id')));
@@ -39,14 +43,27 @@ export default {
   try{
     const text=await request.text();if(text.length>90000)throw Error();
     const b=JSON.parse(text),id=String(b.id||'');
-    if(path==='/save')await db.prepare('UPDATE offers SET saved=? WHERE id=?').bind(+!!b.saved,id).run();
+    if(path==='/target'){
+      const row=await db.prepare('SELECT value FROM offers WHERE id=?').bind(id).first();
+      if(!row)throw Error();
+      const key=scope(JSON.parse(row.value)),ceiling=cents(b.price),near=Number(b.near||0);
+      if(b.remove)await db.prepare('DELETE FROM targets WHERE scope=?').bind(key).run();
+      else{
+        if((b.price&&!ceiling)||(!ceiling&&!near)||![0,5,10].includes(near))throw Error();
+        await db.batch([db.prepare('INSERT OR REPLACE INTO targets VALUES(?,?,?,?)').bind(key,id,ceiling,near),db.prepare('UPDATE offers SET saved=1 WHERE id=?').bind(id)]);
+      }
+    }else if(path==='/feedback'){
+      if(!['hidden','bought','clear'].includes(b.action))throw Error();
+      if(b.action==='clear')await db.prepare('DELETE FROM feedback WHERE item=?').bind(id).run();
+      else await db.batch([db.prepare('INSERT OR REPLACE INTO feedback VALUES(?,?)').bind(id,b.action),db.prepare('UPDATE offers SET saved=1 WHERE id=?').bind(id)]);
+    }else if(path==='/save')await db.prepare('UPDATE offers SET saved=? WHERE id=?').bind(+!!b.saved,id).run();
     else if(path==='/tag')await db.prepare('UPDATE offers SET tag=? WHERE id=?').bind(b.tag.trim().toLowerCase().slice(0,80),id).run();
     else if(path==='/rule'){
       const k=b.keyword.trim().slice(0,150),price=cents(b.price),off=Number(b.discount||0);
       if((b.price&&!price)||(!k&&!price&&!off&&!b.lows)||!Number.isInteger(off)||off<0||off>100)throw Error();
       await db.prepare('INSERT INTO rules(keyword,ceiling,lows,discount) VALUES(?,?,?,?)').bind(k,price,+!!b.lows,off).run();
     }else if(path==='/remove')await db.prepare('DELETE FROM rules WHERE id=?').bind(id).run();
-    else if(path==='/settings')await db.prepare("INSERT OR REPLACE INTO prefs VALUES('settings',?)").bind(JSON.stringify({quiet:!!b.quiet})).run();
+    else if(path==='/settings')await db.prepare("INSERT OR REPLACE INTO prefs VALUES('settings',?)").bind(JSON.stringify({quiet:!!b.quiet,records:b.records!==false,returns:b.returns!==false,radar:b.radar!==false})).run();
     else if(path==='/report'){
       if(!b.length||b.length>100)throw Error();
       const rows=await normalize('My stores',b.map(report));

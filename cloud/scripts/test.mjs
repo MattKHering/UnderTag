@@ -48,3 +48,54 @@ test('web push payload generation',async()=>{
  assert.equal(payload.method.toUpperCase(),'POST');
  assert.ok(!valid({...sub,endpoint:'http://127.0.0.1'}));
 });
+
+import {identity,scope,targetHit} from '../worker/tracking.js';
+import {ingest,read,init,refresh} from '../worker/store.js';
+test('accept only a single retailer product ID, never guesses from similar names',()=>{
+ const a='https://www.amazon.com/dp/B0ABCDEF12?ref=x',w='https://www.walmart.com/ip/Desk/12345678';
+ assert.equal(identity('https://slickdeals.net/click?url='+encodeURIComponent(a),'Desk'),'ASIN B0ABCDEF12');
+ assert.equal(identity(w,'Desk'),'Walmart 12345678');
+ assert.equal(identity(a+' '+w,'Desk'),'');
+ assert.equal(identity('https://notamazon.com/dp/B0ABCDEF12','Desk'),'');
+ assert.equal(identity(a,'Various sizes'),'');
+});
+test('history survives feed rotation, follows exact products and keeps conditions separate',async()=>{
+ const e={DB:localDB()},db=e.DB;await init(db);
+ const row={uid:'1',title:'Desk',url,price:8999,product:'Walmart 12345678'};
+ const t=Math.floor(Date.now()/1000);
+ const [a,b,c]=await normalize('Meh',[row,{...row,uid:'2',price:4000},{...row,uid:'3',price:800,condition:'Open box'}]);
+ await ingest(db,'Meh',[a],t-100);
+ const call=(path,body)=>app.fetch(new Request(url+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{}),e);
+ assert.equal((await call('/target',{id:a.id,price:'45',near:5})).status,200);
+ await ingest(db,'Meh',[b,c],t);
+ const state=await read(db,e);
+ const second=state.items.find(i=>i.id===b.id),third=state.items.find(i=>i.id===c.id);
+ assert.equal(second.previous,8999);
+ assert.equal(second.status,'New low');
+ assert.equal(second.target.ceiling,4500);
+ assert.equal(third.status,'');
+ assert.equal(third.target,undefined);
+ assert.equal((await (await call('/history/'+b.id)).json()).timeline.length,2);
+ const archived=await (await call('/archive?q=desk&source=Meh')).json();
+ assert.equal(archived.items.length,3);
+ assert.equal((await (await call('/archive?q=monitor')).json()).items.length,0);
+ assert.equal((await call('/target',{id:b.id,remove:true})).status,200);
+ assert.equal((await read(db,e)).targets.length,0);
+});
+test('notify for a qualifying drop and suppress identical repeats',async()=>{
+ const e={DB:localDB()},db=e.DB;await init(db);
+ const [a]=await normalize('My stores',[{uid:'1',title:'Drive',price:10000,url}]);
+ await ingest(db,'My stores',[a],Math.floor(Date.now()/1000)-100);
+ await db.prepare('INSERT INTO targets VALUES(?,?,?,?)').bind(scope(a),a.id,9500,0).run();
+ const drop={...a,price:9300,seen:Math.floor(Date.now()/1000)+1};
+ assert.equal((await refresh(e,url,[drop])).alerts,1);
+ assert.equal((await refresh(e,url,[drop])).alerts,0);
+ assert.match((await read(db,e)).alerts[0].reason,/Price target/);
+ assert.equal(targetHit({near:5},{price:1049,live:true,previousLow:1000},{price:1120}),'Within 5% of low');
+ assert.equal(targetHit({near:5},{price:1051,live:true,previousLow:1000},{price:1120}),'');
+});
+test('window lows need a comparison and adequate history',()=>{
+ const t=400*86400;
+ assert.deepEqual(rank({price:200,title:'a'},[[1,800],[t-100,300],[t,200]],[],t).windows,[30,90,365]);
+ assert.deepEqual(rank({price:200,title:'a'},[[t-100,300],[t,200]],[],t).windows,[]);
+});

@@ -6,7 +6,10 @@ const age=t=>{const m=Math.max(0,Math.floor((Date.now()/1000-t)/60));return m<60
 const link=(i,label='Open')=>'<a target="_blank" rel="noopener noreferrer" href="'+esc(i.url)+'">'+label+'</a>';
 let data, page=location.hash==='#Alerts'?'Alerts':'Feed', lastAlert, request=0;
 let mode='All',radius=50;
-const names={Feed:'Live deals',Lows:'Record lows',Saved:'Saved deals',Alerts:'Watchlist & alerts',Sources:'Source health'};
+const names={Archive:'Price history',Feed:'Live deals',Lows:'Record lows',Saved:'Saved deals',Alerts:'Watchlist & alerts',Sources:'Source health'};
+if(Object.hasOwn(names,location.hash.slice(1)))page=location.hash.slice(1);
+let archived=[],offset=0,archiveRequest=0,archiveTimer,layout=localStorage.getItem('layout')||'list',lowMode='Records';
+const findItem=id=>data.items.find(i=>i.id===id)||archived.find(i=>i.id===id);
 function toast(msg){$('#toast').textContent=msg;setTimeout(()=>$('#toast').textContent='',4200)}
 async function load(){
   const id=++request;
@@ -36,8 +39,8 @@ function card(i){
   return `<div class="row"><div class="thumb">${i.image?'<img loading="lazy" src="'+esc(i.image)+'" alt="">':esc(i.source[0])}</div>
     <div class="grow"><div class="meta">${esc(i.store||i.source)} ${i.retailer?'· '+esc(i.retailer):''} · ${age(i.published)} ${i.location?esc(i.location):""} ${i.live?'':'· Last seen '+age(i.seen)}</div>
     <button class="title" data-detail="${i.id}">${esc(i.title)}</button>
-    ${promo?'<span class="badge">'+promo+'</span> ':''}${i.watch?'<span class="badge">Watching</span> ':''}${i.peers.length?'<span class="badge">'+(i.peers.length+1)+' offers</span>':''}${i.location?'<small> '+esc(i.stock)+'</small>':''}</div>
-    <div class="price">${usd(i.price)}${i.previous?'<small>Prev '+usd(i.previous)+'</small>':i.regular?'<small>List '+usd(i.regular)+'</small>':''}</div>
+    ${i.action?'<span class="badge">'+(i.action==='hidden'?'Hidden':'Purchased')+'</span> ':''}${i.target?.ceiling?'<span class="badge">Target '+usd(i.target.ceiling)+'</span> ':''}${promo?'<span class="badge">'+promo+'</span> ':''}${i.watch?'<span class="badge">Watching</span> ':''}${i.peers.length?'<span class="badge">'+(i.peers.length+1)+' offers</span>':''}${i.location?'<small> '+esc(i.stock)+'</small>':''}</div>
+    <div class="price">${i.spark?.length>1?spark(i.spark):''}${usd(i.price)}${i.previous?'<small>Prev '+usd(i.previous)+'</small>':i.regular?'<small>List '+usd(i.regular)+'</small>':''}</div>
     <button class="star" aria-label="${i.saved?'Unsave':'Save'}" data-save="${i.id}">${i.saved?'★':'☆'}</button>${link(i)}</div>`;
 }
 function render(){
@@ -46,7 +49,15 @@ function render(){
   $('#heading').textContent=names[page];
   $('#stamp').textContent='PERSONAL MONITOR  /  '+new Date().toLocaleTimeString();
   $('#filters').style.display=['Alerts','Sources'].includes(page)?'none':'';
+  const browse=['Feed','Saved','Lows'].includes(page);
+  $('#more').hidden=!browse;
+  $('#view').textContent=layout==='grid'?'List view':'Grid view';
+  list.classList.toggle('grid',browse&&layout==='grid');
+  $('#sort').hidden=$('#max').hidden=page==='Archive';
+  $('#filters').classList.toggle('archive',page==='Archive');
   controls();
+  if(page==='Archive'){clearTimeout(archiveTimer);archiveTimer=setTimeout(loadArchive,180);return}
+  archiveRequest++;
   const info=$('#summary');
   if(page==='Sources'){
     info.textContent='Minimum intervals while open. Background timing depends on the linked schedule. Listings can expire between checks.';
@@ -62,7 +73,8 @@ function render(){
       <input name="price" type="number" step=".01" min=".01" placeholder="Max price in USD" aria-label="Price">
       <input name="discount" type="number" min="1" max="100" aria-label="Minimum discount" placeholder="Min % off"><label><input name="lows" type="checkbox"> Record lows only</label><button class="primary">Add rule</button></form>
       ${data.rules.map(r=>'<div class="panel group"><div>'+esc(r.keyword||'All titles')+' · '+(r.ceiling?usd(r.ceiling):'Any price')+(r.discount?' · '+r.discount+'% off':'')+(r.lows?' · Lows only':'')+'</div><button data-remove="'+r.id+'">Remove</button></div>').join('')}
-      <div class="panel"><b>Delivery</b><p>On iPhone, add UnderTag to your Home Screen and open it there before enabling notifications.</p><div class="group"><button id="subscribe">Enable &amp; test push</button><button id="unsubscribe">Disable on this device</button><label><input type="checkbox" id="quiet" ${data.settings?.quiet?'checked':''}> Quiet 10 PM–7 AM Eastern except possible errors</label></div>${data.delivery?'<p>Last batch · '+date(data.delivery.stamp)+' · '+(data.delivery.muted?'Muted':data.delivery.sent+' sent, '+data.delivery.failed+' failed')+'</p>':''}</div><h2>Recent alerts</h2>${data.alerts.map(a=>'<div class="panel"><small>'+esc(a.reason)+' · '+date(a.stamp)+'</small><h3>'+usd(a.price)+' · '+esc(a.title)+'</h3>'+link(a)+'</div>').join('')||'<p>No alerts yet.</p>'}`;
+      ${data.targets.length?'<h2>Exact targets</h2>'+data.targets.map(t=>'<div class="panel group"><div><button class="title" data-detail="'+t.item+'">'+esc(t.title)+'</button><small>'+(t.ceiling?usd(t.ceiling)+' or less ':'')+(t.near?'Within '+t.near+'% of low':'')+'</small></div><button data-cancel="'+t.item+'">Remove</button></div>').join(''):''}
+      <div class="panel"><b>Automatic alerts</b><div class="group actions">${[['records','Record lows'],['returns','Saved listing returns'],['radar','Possible errors']].map(([id,label])=>'<label><input type="checkbox" id="'+id+'" '+(data.settings?.[id]===false?'':'checked')+'> '+label+'</label>').join('')}</div><p>Exact targets and watchlist rules work independently.</p><b>Delivery</b><p>On iPhone, add UnderTag to your Home Screen and open it there before enabling notifications.</p><div class="group"><button id="subscribe">Enable &amp; test push</button><button id="unsubscribe">Disable on this device</button><label><input type="checkbox" id="quiet" ${data.settings?.quiet?'checked':''}> Quiet 10 PM–7 AM Eastern except possible errors</label></div>${data.delivery?'<p>Last batch · '+date(data.delivery.stamp)+' · '+(data.delivery.muted?'Muted':data.delivery.sent+' sent, '+data.delivery.failed+' failed')+'</p>':''}</div><h2>Recent alerts</h2>${data.alerts.map(a=>'<div class="panel"><small>'+esc(a.reason)+' · '+date(a.stamp)+'</small><h3>'+usd(a.price)+' · '+esc(a.title)+'</h3>'+link(a)+'</div>').join('')||'<p>No alerts yet.</p>'}`;
     $('form').onsubmit=e=>{
       e.preventDefault();const f=e.target.elements;
       if(!f.keyword.value.trim()&&!f.price.value&&!f.discount.value&&!f.lows.checked)return toast('Enter a keyword or a price.');
@@ -71,11 +83,12 @@ function render(){
     return;
   }
   const q=$('#search').value.toLowerCase().trim(),src=$('#source').value,max=$('#max').value;
-  const items=data.items.filter(i=>visible(i)&&(page==='Saved'?i.saved:i.live)&&(page!=='Lows'||['New low','Matched low'].includes(i.status))
+  const items=data.items.filter(i=>visible(i)&&(page==='Saved'?i.saved:i.live&&i.action!=='hidden')&&(page!=='Lows'||lowFilters[lowMode](i))
+      &&(!$('#condition').value||i.condition===$('#condition').value)&&i.score>=Number($('#score').value)&&i.discount>=Number($('#off').value)&&i.savings>=Math.round(100*Number($('#saving').value))
       &&(!src||src===i.source)&&(!max||(i.price!=null&&i.price<=Math.round(max*100)))
-      &&(i.title+' '+(i.retailer||'')+' '+i.source+' '+(i.store||'')+' '+(i.code||'')+' '+(i.sku||'')).toLowerCase().includes(q));
+      &&(i.title+' '+(i.product||'')+' '+(i.retailer||'')+' '+i.source+' '+(i.store||'')+' '+(i.code||'')+' '+(i.sku||'')).toLowerCase().includes(q));
   const dir=$('#sort').selectedIndex;
-  if(dir>=3)items.sort((a,b)=>b[['score','drop','discount'][dir-3]]-a[['score','drop','discount'][dir-3]]);
+  if(dir>=3)items.sort((a,b)=>b[['score','drop','discount','relevance','savings'][dir-3]]-a[['score','drop','discount','relevance','savings'][dir-3]]);
   else if(dir) items.sort((a,b)=>a.price==null?1:b.price==null?-1:(a.price-b.price)*(dir===1?1:-1));
   info.textContent=items.length+' listings · Select a title for price history. Confirm price and availability at the store.';
   list.innerHTML=items.map(card).join('')||'<div class="panel">'+(page==='Lows'?'A first price sets the baseline. A later drop or return to a previous low will appear here.':page==='Saved'?'Star a listing to keep it here.':mode==='Local'?'No recent reports within range. Add a store observation above or connect a store feed.':mode==='Radar'?'No qualifying anomalies. UnderTag needs previous prices or competing offers.':'No matching listings. Check filters or source health.')+'</div>';
@@ -89,30 +102,39 @@ function chart(points){
 async function detail(i){
   const r=await fetch('/history/'+i.id);
   if(!r.ok)return toast('History unavailable');
-  const {points,stats:s,week,month}=await r.json();s.week=week;s.month=month;
+  const {points,stats:s,week,month,offer,target,timeline}=await r.json();
+  if(!offer)throw Error();
+  i={reasons:[],peers:[],score:0,...offer,...i,target};s.week=week;s.month=month;
   const metrics={'Latest observed':points.at(-1)?.[1],'Previous price':s.previous,'Recorded low':s.low,'Prior low':s.previousLow,'Recorded high':s.high,'Median':s.median,'Average':s.average,'Most common':s.mode,'Prior median':s.typical};
   $('article').innerHTML=`<small>${esc(i.source)} · Seen ${age(i.seen)}</small><h2>${esc(i.title)}</h2>
+    <div id="tracking"></div>
     ${points.length?`<div class="group">${Object.entries(metrics).map(([k,v])=>'<div><small>'+k+'</small><b>'+usd(v)+'</b></div>').join('')}</div>
     <p>Recorded since ${date(s.first)} · This listing only</p><div id="graph">${chart(points)}</div>
     <p>Prices reflect listing headlines or offer data and any imported observations. Gaps are unknown. Statistics use recorded events.</p>
     <details><summary>Past prices & period lows</summary><p>${Object.entries(s.lows).map(([k,v])=>k+'d '+usd(v)).join(' · ')}</p>
     <table><tbody>${points.slice().reverse().map(([t,p])=>'<tr><td>'+date(t)+'</td><td>'+usd(p)+'</td></tr>').join('')}</tbody></table></details>`:'<p>No unambiguous price recorded yet.</p>'}
     <div id="intelligence"></div><p>Listing ID <code>${i.id}</code></p>${link(i,'View listing')}`;
-  dialog.showModal(); intelligence(i,points,s);
+  tracking(i,timeline); if(!dialog.open)dialog.showModal(); intelligence(i,points,s);dialog.scrollTop=0;
 }
 document.addEventListener('click',e=>{
   const d=e.target.dataset;
-  if(d.page){page=d.page;mode="All";location.hash=page;render()}
-  if(d.save)post('/save',{id:d.save,saved:!data.items.find(i=>i.id===d.save).saved});
+  if(d.page){offset=0;page=d.page;mode="All";location.hash=page;render()}
+  if(d.save)post('/save',{id:d.save,saved:!findItem(d.save).saved});
   if(d.remove)post('/remove',{id:d.remove});
-  if(d.detail)detail(data.items.find(i=>i.id===d.detail)).catch(()=>toast('History unavailable'));
+  if(d.cancel)post('/target',{id:d.cancel,remove:true});
+  if(d.low){lowMode=d.low;render()}
+  if(d.offset){offset=Number(d.offset);loadArchive();window.scrollTo(0,0)}
+  if(d.detail)detail(findItem(d.detail)||{id:d.detail}).catch(()=>toast('History unavailable'));
 });
 list.addEventListener('error',e=>{if(e.target.tagName==='IMG')e.target.parentNode.textContent=e.target.closest('.row').querySelector('.meta').textContent[0]},true);
 $('#close').onclick=()=>dialog.close();
-$('#filters').oninput=render;
+$('#filters').oninput=()=>{offset=0;archiveRequest++;render()};
+$('#advanced').oninput=render;
+$('#reset').onclick=()=>{for(const e of document.querySelectorAll('#filters input,#filters select,#more input,#more select')){if(e.tagName==='SELECT')e.selectedIndex=0;else e.value=''}render()};
+$('#view').onclick=()=>{layout=layout==='grid'?'list':'grid';localStorage.setItem('layout',layout);render()};
 
 const modes={
-  All:i=>true,Fresh:i=>Date.now()/1000-i.published<3600,Coupons:i=>i.coupon||/promo code|coupon|rebate/i.test(i.title),Direct:i=>['Woot','Meh'].includes(i.source),Radar:i=>i.anomaly,
+  All:i=>true,'Price drops':i=>i.drop>0,'Unusual discounts':i=>i.rare,'Local leads':i=>/in.store|ymmv|local pickup|store pickup/i.test(i.title),Fresh:i=>Date.now()/1000-i.published<3600,Coupons:i=>i.coupon||/promo code|coupon|rebate/i.test(i.title),Direct:i=>['Woot','Meh'].includes(i.source),Radar:i=>i.anomaly,
   'Near lows':i=>i.status==='Near low', 'Open box':i=>/open.box|refurb|renewed/i.test(i.condition+' '+i.title),
   Local:i=>i.location&&(radius===99999||i.miles!=null&&i.miles<=radius),
   Clearance:i=>i.clearance||/clearance|liquidation/i.test(i.title),
@@ -124,6 +146,7 @@ function controls(){
   $('#tools').innerHTML=home?`<div class="group"><span>${live.length} active listings</span><span>${live.filter(i=>i.status==='New low').length} new lows</span><span>${live.filter(i=>i.anomaly).length} possible errors</span><button id="scan">Check feeds</button></div>`:'';
   $('#tabs').innerHTML=home?Object.keys(modes).map(m=>'<button data-mode="'+m+'" class="'+(mode===m?'on':'')+'">'+m+'</button>').join(''):'';
   const extra=$('#extra');extra.innerHTML='';
+  if(page==='Lows')$('#tabs').innerHTML=Object.keys(lowFilters).map(k=>'<button class="'+(k===lowMode?'on':'')+'" data-low="'+k+'">'+k+'</button>').join('');
   if(!home)return;
   if(mode==='Local'){
     extra.innerHTML=`<div class="panel"><div class="group"><b>Hancock, MI · 49930</b><select id="radius" aria-label="Search radius">${[5,10,25,50,100,250,99999].map(n=>'<option value="'+n+'" '+(radius===n?'selected':'')+'>'+(n===99999?'All distances':n+' miles')+'</option>').join('')}</select></div>
@@ -148,6 +171,7 @@ function controls(){
       }catch{el.textContent='Best Buy unavailable'}
     };
   }
+  if(mode==='Local leads')extra.innerHTML='<p>Public posts mentioning in-store deals. Availability near Hancock has not been confirmed.</p>';
   if(mode==='Radar')extra.innerHTML='<p>Flags drops of 50% against the previous price, 60% against a prior median, or 70% against matched offers. Check for listing changes and conditions.</p>';
 }
 function intelligence(i,points,s){
@@ -172,7 +196,7 @@ function intelligence(i,points,s){
   $('#profit').oninput=e=>{const f=$('#profit').elements,net=f.sale.value*(1-f.fees.value/100)*100-i.price-f.cost.value*100;$('#profit output').textContent=i.price&&f.sale.value?'Net '+usd(net)+' · '+Math.round(net/i.price*100)+'% of purchase price':'Enter a resale price'};
   if($('#period')){
     $('#period').onchange=e=>{const d=+e.target.value;$('#graph').innerHTML=chart(points.filter(p=>!d||p[0]>=Date.now()/1000-86400*d))};
-    $('#import').onsubmit=async e=>{e.preventDefault();if(await post('/backfill',{id:i.id,rows:$('textarea').value.trim().split(/\r?\n/).map(l=>l.split(','))})){dialog.close();render();detail(data.items.find(x=>x.id===i.id))}};
+    $('#import').onsubmit=async e=>{e.preventDefault();if(await post('/backfill',{id:i.id,rows:$('textarea').value.trim().split(/\r?\n/).map(l=>l.split(','))})){dialog.close();render();detail(findItem(i.id)||i)}};
   }
   if(i.game){
     const target=$('#peers');target.textContent='Checking CheapShark…';
@@ -207,7 +231,59 @@ document.addEventListener('click',e=>{
   if(e.target.dataset.mode){mode=e.target.dataset.mode;render()}
   if(e.target.id==='scan')update(true);
   if(['subscribe','unsubscribe'].includes(e.target.id))push(e.target.id==='subscribe');
-  if(e.target.id==='quiet')post('/settings',{quiet:e.target.checked});
+  if(['quiet','records','returns','radar'].includes(e.target.id))post('/settings',Object.fromEntries(['quiet','records','returns','radar'].map(k=>[k,$('#'+k).checked])));
 });
 dialog.addEventListener('close',render);
+const lowFilters={
+  Records:i=>['New low','Matched low'].includes(i.status),
+  'New low':i=>i.status==='New low','Matched low':i=>i.status==='Matched low',
+  'Within 5%':i=>i.previousLow&&i.price&&i.price<=i.previousLow*1.05,
+  'Within 10%':i=>i.previousLow&&i.price&&i.price<=i.previousLow*1.1,
+  '30 days':i=>i.windows.includes(30),'90 days':i=>i.windows.includes(90),'1 year':i=>i.windows.includes(365)
+};
 load().then(()=>update());setInterval(()=>{if(!document.hidden)update()},60000);
+function spark(values){
+  const lo=Math.min(...values),hi=Math.max(...values);
+  const pts=values.map((v,k)=>[2+68*k/(values.length-1),22-(v-lo)*19/(hi-lo||1)]).join(' ');
+  return '<svg width="72" height="25" aria-label="Recent prices"><polyline points="'+pts+'" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+}
+async function loadArchive(){
+  const request=++archiveRequest;
+  const params=new URLSearchParams({offset,q:$('#search').value,source:$('#source').value});
+  try{
+    const res=await fetch('/archive?'+params);
+    if(!res.ok)throw Error();
+    const result=await res.json();
+    if(request!==archiveRequest||page!=='Archive')return;
+    archived=result.items;
+    $('#summary').textContent='All observed listings, including expired offers. Prices are the last seen amounts. Select a title to inspect history.';
+    const pager='<div class="group pager"><button data-offset="'+Math.max(0,offset-40)+'" '+(!offset?'disabled':'')+'>Previous</button><small>Page '+(1+offset/40)+'</small><button data-offset="'+(offset+40)+'" '+(!result.more?'disabled':'')+'>Next</button></div>';
+    list.innerHTML=pager+(archived.map(i=>card(findItem(i.id))).join('')||'<div class="panel">No matching observations.</div>')+pager;
+  }catch{if(page==='Archive')$('#summary').textContent='History could not be loaded.'}
+}
+function tracking(i,timeline){
+  const t=i.target;
+  const cross=timeline.some(p=>p[2]!==i.id);
+  $('#tracking').innerHTML=`<details class="target" ${t?'open':''}><summary>${t?'Edit price alert':'Set a price alert'}</summary>
+    <form id="exact"><label>At or below ($)<input name="price" type="number" min=".01" step=".01" value="${t?.ceiling?t.ceiling/100:''}"></label>
+    <label>Or near the recorded low<select name="near">${[0,5,10].map(n=>'<option value="'+n+'" '+(n===t?.near?'selected':'')+'>'+(n?'Within '+n+'%':'Off')+'</option>').join('')}</select></label>
+    <button class="primary">${t?'Update':'Track price'}</button></form>
+    <p>${i.product?'Includes reposts matching '+esc(i.product)+' and condition.':'This listing only.'} Tracking saves this listing. Alerts apply to future observations while the item appears in a feed.</p></details>
+    <div class="group actions"><button data-mark="${i.action==='hidden'?'clear':'hidden'}">${i.action==='hidden'?'Unhide':'Hide deal'}</button>
+    <button data-mark="${i.action==='bought'?'clear':'bought'}">${i.action==='bought'?'Undo purchase':'Mark purchased'}</button>
+    ${timeline.length?'<button id="csv">Export prices</button>':''}</div>
+    ${cross?'<details><summary>Matched posts · '+esc(i.product)+' · Low '+usd(Math.min(...timeline.map(p=>p[1])))+'</summary><p>Store identifier and condition match. Verify quantities and terms on each post.</p><table>'+timeline.slice().reverse().map(([stamp,price,id])=>'<tr><td>'+date(stamp)+'</td><td>'+usd(price)+'</td><td>'+(id===i.id?'Here':'<button data-detail="'+id+'">Post</button>')+'</td></tr>').join('')+'</table></details>':''}`;
+  $('#exact').onsubmit=async e=>{
+    e.preventDefault();
+    const f=e.target.elements;
+    if(!f.price.value&&!Number(f.near.value))return toast('Enter a target or choose a low range.');
+    if(await post('/target',{id:i.id,price:f.price.value,near:f.near.value})){dialog.close();toast('Price alert saved')}
+  };
+  for(const b of document.querySelectorAll('[data-mark]'))b.onclick=async()=>{
+    if(await post('/feedback',{id:i.id,action:b.dataset.mark})){dialog.close();toast(b.dataset.mark==='clear'?'Preference cleared':'Updated in Saved')}
+  };
+  if($('#csv'))$('#csv').onclick=()=>{
+    const csv=['timestamp_utc,usd,listing_id',...timeline.map(([t,p,id])=>[new Date(t*1000).toISOString(),(p/100).toFixed(2),id].join(','))].join('\r\n');
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='UnderTag-'+i.id+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  };
+}

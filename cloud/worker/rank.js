@@ -41,7 +41,9 @@ export function rank(i,history,peers=[],now){
   if(advertised>=30&&s.typical&&typical<5)reasons.push('Advertised discount is close to usual pricing');
   if(risk)reasons.push('Check eligibility or product type');
   const score=p?Math.min(100,Math.max(0,Math.round(Math.max(0,typical)*.3+Math.max(0,gap)*.25+Math.max(0,drop)*.2+Math.max(0,advertised)*.1+(now-i.published<3600?8:0)+(s.status==='New low'?7:0)-(risk?20:0)))):0;
-  return {...i,status:p?s.status:'',low:s.low,previous:s.previous,discount,drop,anomaly,score,reasons,market,peers:others.map(x=>x.id)};
+  const windows=[30,90,365].filter(d=>p&&s.first<=now-d*86400&&p===s.lows[d]&&s.previous&&s.previous>p&&history.some(([t,v])=>t>=now-d*86400&&v>p));
+  const savings=p?Math.max(0,(s.typical||market||i.regular||s.previous||p)-p):0;
+  return {...i,savings,windows,previousLow:s.previousLow,status:p?s.status:'',low:s.low,previous:s.previous,discount,drop,anomaly,score,reasons,market,peers:others.map(x=>x.id)};
 }
 
 // Estimate using non-overlapping windows with observed endpoints, excluding long data gaps.

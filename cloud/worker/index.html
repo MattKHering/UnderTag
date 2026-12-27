@@ -2,13 +2,18 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg"><meta name="theme-color" content="#112c24"><title>UnderTag • Deal monitor</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head>
 <body><header><div class="wrap top"><strong><svg width="34" height="34" viewBox="0 0 36 36"><path fill="#bcfc78" d="M2 5Q2 2 5 2H20L35 17 17 35 2 20Z"/><circle cx="10" cy="10" r="3"/><path d="M12 22L22 12M17 26L26 17" stroke="#122720" stroke-width="3"/></svg>UnderTag</strong>
-<nav><button data-page="Feed">Discover</button><button data-page="Lows">Record lows</button><button data-page="Saved">Saved</button><button data-page="Alerts">Alerts</button></nav>
+<nav><button data-page="Feed">Discover</button><button data-page="Lows">Record lows</button><button data-page="Archive">History</button><button data-page="Saved">Saved</button><button data-page="Alerts">Alerts</button></nav>
 <button id="health" data-page="Sources">Sources</button></div></header>
 <main class="wrap"><small id="stamp">PERSONAL MONITOR</small><h1 id="heading">Live deals</h1>
 <div id="tools"></div><div id="tabs"></div><section id="filters"><input id="search" type="search" placeholder="Search deals" aria-label="Search">
 <select id="source" aria-label="Source"><option value="">All sources</option></select>
-<select id="sort" aria-label="Sort"><option>Newest</option><option>Lowest price</option><option>Highest price</option><option>Deal score</option><option>Biggest drop</option><option>Discount</option></select>
+<select id="sort" aria-label="Sort"><option>Newest</option><option>Lowest price</option><option>Highest price</option><option>Deal score</option><option>Biggest drop</option><option>Discount</option><option>For you</option><option>Dollar savings</option></select>
 <input id="max" type="number" min="0" placeholder="Max $" aria-label="Maximum price"></section>
-<div id="extra"></div><p id="summary"></p><div id="list"></div></main>
+<div class="group" id="more"><button id="view">Grid</button><details id="advanced"><summary>More filters</summary><div class="group">
+<label>Condition <select id="condition"><option value="">Any</option><option>New</option><option>Open box</option><option>Refurbished</option><option>Unspecified</option></select></label>
+<label>Minimum savings $ <input id="saving" type="number" min="0" step=".01"></label>
+<label>Minimum score <input id="score" type="number" min="0" max="100"></label>
+<label>Minimum % off <input id="off" type="number" min="0" max="100"></label>
+<button id="reset">Clear filters</button></div></details></div><div id="extra"></div><p id="summary"></p><div id="list"></div></main>
 <dialog><button id="close" aria-label="Close">×</button><article></article></dialog>
 <div id="toast" role="status"></div></body></html>

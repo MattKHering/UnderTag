@@ -1,3 +1,4 @@
+import {identity} from './tracking.js';
 import {XMLParser} from 'fast-xml-parser';
 export const sources={
   Slickdeals:['https://slickdeals.net/forums/external.php?type=RSS2&forumids=9',300],
@@ -43,7 +44,7 @@ export function parse(source,raw){
     const retailer=(title+' '+clean(i.description)).match(/\b(amazon|walmart|menards|home depot|lowe.s|best buy|target|woot|newegg|costco|sam.s club|micro center|kohls|meijer|adidas|ebay|lenovo|dell|staples|gamestop|tractor supply|harbor freight)\b/i)?.[0];
     const coupon=markup.replace(/<[^>]+>/g,' ').match(/(?:promo|coupon) code\s*[:=]?\s*([A-Z0-9]{5,24})\b/i)?.[1];
     const image=markup.match(/<img[^>]* src="(?:https:)?(\/\/[^"]+)"/)?.[1];
-    return {retailer,coupon:coupon&&/[0-9]/.test(coupon)&&coupon===coupon.toUpperCase()?coupon:null,uid:url.match(/\/f\/(\d+)/)?.[1]||url,title,url,image:image?'https:'+image:'',price:headline(title),published:Date.parse(i.pubDate)/1000};
+    return {product:identity(markup,title),retailer,coupon:coupon&&/[0-9]/.test(coupon)&&coupon===coupon.toUpperCase()?coupon:null,uid:url.match(/\/f\/(\d+)/)?.[1]||url,title,url,image:image?'https:'+image:'',price:headline(title),published:Date.parse(i.pubDate)/1000};
   });
 }
 export function report(r){
