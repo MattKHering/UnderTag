@@ -10,6 +10,14 @@ const names={Archive:'Price history',Feed:'Live deals',Lows:'Record lows',Saved:
 if(Object.hasOwn(names,location.hash.slice(1)))page=location.hash.slice(1);
 let archived=[],offset=0,archiveRequest=0,archiveTimer,layout=localStorage.getItem('layout')||'list',lowMode='Records';
 const findItem=id=>data.items.find(i=>i.id===id)||archived.find(i=>i.id===id);
+window.addEventListener('hashchange',()=>{
+  const name=location.hash.slice(1);
+  const view=Object.hasOwn(names,name)?name:'Feed';
+  if(view===page)return;
+  if(dialog.open)dialog.close();
+  page=view;mode='All';offset=0;render();
+  const active=$('nav .active');if(active)reveal(active);
+});
 function toast(msg){$('#toast').textContent=msg;setTimeout(()=>$('#toast').textContent='',4200)}
 async function load(){
   const id=++request;
@@ -118,7 +126,7 @@ async function detail(i){
 }
 document.addEventListener('click',e=>{
   const d=e.target.dataset;
-  if(d.page){offset=0;page=d.page;mode="All";location.hash=page;render()}
+  if(d.page){offset=0;page=d.page;mode="All";location.hash=page;render();if(e.target.closest('nav'))reveal(e.target)}
   if(d.save)post('/save',{id:d.save,saved:!findItem(d.save).saved});
   if(d.remove)post('/remove',{id:d.remove});
   if(d.cancel)post('/target',{id:d.cancel,remove:true});
@@ -141,12 +149,34 @@ const modes={
   Compare:i=>i.peers.length||i.game,Watching:i=>i.watch,Games:i=>i.game
 };
 function visible(i){return page!=='Feed'||modes[mode](i)}
+function reveal(button){
+  const parent=button.parentElement,rect=button.getBoundingClientRect(),area=parent.getBoundingClientRect();
+  if(rect.left<area.left)parent.scrollLeft+=rect.left-area.left-8;
+  else if(rect.right>area.right)parent.scrollLeft+=rect.right-area.right+8;
+}
 function controls(){
   const home=page==='Feed',live=data.items.filter(i=>i.live);
   $('#tools').innerHTML=home?`<div class="group"><span>${live.length} active listings</span><span>${live.filter(i=>i.status==='New low').length} new lows</span><span>${live.filter(i=>i.anomaly).length} possible errors</span><button id="scan">Check feeds</button></div>`:'';
-  $('#tabs').innerHTML=home?Object.keys(modes).map(m=>'<button data-mode="'+m+'" class="'+(mode===m?'on':'')+'">'+m+'</button>').join(''):'';
+  const tabs=$('#tabs'), field=home?'mode':page==='Lows'?'low':'';
+  // Only replace buttons when switching pages. Refreshes must keep focus and scroll position.
+  if(tabs.dataset.field!==field){
+    tabs.dataset.field=field;
+    tabs.replaceChildren();
+    for(const label of Object.keys(home?modes:field?lowFilters:{})){
+      const button=document.createElement('button');
+      button.dataset[field]=label;
+      button.textContent=label;
+      tabs.append(button);
+    }
+    tabs.scrollLeft=0;
+  }
+  for(const button of tabs.children){
+    const selected=button.dataset[field]===(home?mode:lowMode);
+    if(selected&&!button.classList.contains('on'))reveal(button);
+    button.classList.toggle('on',selected);
+    button.setAttribute('aria-pressed',String(selected));
+  }
   const extra=$('#extra');extra.innerHTML='';
-  if(page==='Lows')$('#tabs').innerHTML=Object.keys(lowFilters).map(k=>'<button class="'+(k===lowMode?'on':'')+'" data-low="'+k+'">'+k+'</button>').join('');
   if(!home)return;
   if(mode==='Local'){
     extra.innerHTML=`<div class="panel"><div class="group"><b>Hancock, MI · 49930</b><select id="radius" aria-label="Search radius">${[5,10,25,50,100,250,99999].map(n=>'<option value="'+n+'" '+(radius===n?'selected':'')+'>'+(n===99999?'All distances':n+' miles')+'</option>').join('')}</select></div>

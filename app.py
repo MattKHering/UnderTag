@@ -41,7 +41,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.allowed():
             return
-        files = {"/":("index.html","text/html"),"/app.js":("app.js","text/javascript"),
+        files = {"/":("local.html","text/html"),"/app.js":("app.js","text/javascript"),
                  "/style.css":("style.css","text/css")}
         if self.path in files:
             name,mime = files[self.path]

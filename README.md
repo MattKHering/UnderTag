@@ -1,5 +1,7 @@
 # UnderTag
 
+[GitHub Pages entry](https://mattkhering.github.io/UnderTag/) opens the owner-only hosted app in the same tab. Sign in on the hosted site if prompted. The public entry page never receives dashboard data or service credentials. If the deployment URL changes, update the link in index.html. The local Python server uses local.html.
+
 [Open the private dashboard](https://undertag-mh.spybud.chatgpt.site) · [Cloud implementation and configuration](cloud/README.md)
 
 The owner-only web app in `cloud/` has its own D1 database and hourly background checks. It also checks for due sources while visible. On iPhone use Safari’s Add to Home Screen, launch from the Home Screen and select Alerts → Enable & test push. Check Sources for availability. No local installation is required for the hosted version.
