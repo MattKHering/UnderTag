@@ -1,0 +1,15 @@
+{
+  "name": "undertag-cloud",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bash scripts/build.sh",
+    "validate": "node scripts/validate-artifact.mjs",
+    "dev": "bash scripts/build.sh && node scripts/local.mjs"
+  },
+  "dependencies": {
+    "@block65/webcrypto-web-push": "^2.0.0",
+    "esbuild": "^0.28.2",
+    "fast-xml-parser": "^5.12.2"
+  }
+}

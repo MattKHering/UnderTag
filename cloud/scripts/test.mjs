@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {localDB} from './local.mjs';
+import app from '../dist/server/index.js';
+import {headline,normalize,report,parse} from '../worker/feeds.js';
+import {rank,stats,matches} from '../worker/rank.js';
+import {keys,valid} from '../worker/push.js';
+import {buildPushPayload} from '@block65/webcrypto-web-push';
+const url='https://example.org';
+const env={DB:localDB()};
+const api=(path,body)=>app.fetch(new Request(url+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{}),env);
+test('profile and report ingestion',async()=>{
+ assert.equal((await api('/rule',{keyword:'monitor & !stand',price:'500'})).status,200);
+ const row={title:'Monitor',store:'shop',location:'Local',usd:'244.99',url,sku:'3',code:'123456789012',observed:new Date().toISOString()};
+ const r=await api('/report',[row,{...row,store:'shop2',usd:'999.99'},{...row,store:'shop3',condition:'Open box'}]);
+ assert.equal(r.status,200);
+ const state=await (await api('/data')).json();
+ assert.equal(state.items.length,3);
+ const item=state.items.find(i=>i.store==='shop');
+ assert.equal(item.peers.length,1);
+ assert.equal(item.anomaly,true);
+ assert.equal(state.alerts.length,2);
+ const id=item.id;
+ assert.equal((await api('/backfill',{id,rows:[['2020-01-01T00:00:00Z','799']]})).status,200);
+ const history=await (await api('/history/'+id)).json();
+ assert.equal(history.stats.status,'New low');
+ assert.equal(history.stats.previous,79900);
+ assert.equal((await api('/save',{id,saved:true})).status,200);
+ assert.equal((await api('/report',[{...row,url:'javascript:alert()'}])).status,400);
+});
+test('headline and XML',()=>{
+ assert.equal(headline('Laptop $1,299.99'),129999);
+ assert.equal(headline('Get $50 off'),null);
+ assert.equal(parse('Slickdeals','<rss><channel><item><title>Disk $42</title><link>https://example.org</link></item></channel></rss>')[0].price,4200);
+});
+test('price records and anomalies',()=>{
+ assert.equal(stats([[1,5]],3).status,'');
+ assert.equal(stats([[1,5],[2,9],[3,5]],4).status,'Matched low');
+ assert.equal(rank({price:300,title:'item'},[[1,700],[2,300]],[],3).anomaly,true);
+ assert.equal(rank({price:300,title:'deposit'},[[1,700],[2,300]],[],3).anomaly,false);
+ assert.equal(matches({keyword:'laptop & !used | console'},{title:'Used laptop'}),false);
+});
+test('web push payload generation',async()=>{
+ const k=await keys(env.DB);
+ const sub={endpoint:'https://web.push.apple.com/x',keys:{p256dh:k.publicKey,auth:'AAAAAAAAAAAAAAAAAAAAAA'}};
+ assert.ok(valid(sub));
+ const payload=await buildPushPayload({data:'test',options:{ttl:900}},sub,{...k,subject:url});
+ assert.equal(payload.method.toUpperCase(),'POST');
+ assert.ok(!valid({...sub,endpoint:'http://127.0.0.1'}));
+});
