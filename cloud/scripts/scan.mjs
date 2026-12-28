@@ -4,7 +4,9 @@ import {init,refresh} from '../worker/store.js';
 import {scope} from '../worker/tracking.js';
 import {snapshot} from '../worker/snapshot.js';
 const file='../deals.json',old=JSON.parse(fs.readFileSync(file));
-const db=localDB();
+const backup=process.argv.includes('--backup');
+if(backup&&fs.existsSync('archive.sqlite'))throw Error('Move the existing backup before exporting');
+const db=localDB(backup?'archive.sqlite':undefined);
 await init(db);
 const insert=(table,cols,values)=>db.prepare('INSERT OR IGNORE INTO '+table+' ('+cols+') VALUES ('+values.map(()=>'?').join(',')+')').bind(...values);
 const ops=[];
@@ -16,7 +18,7 @@ for(const [table,cols] of Object.entries({history:'id,stamp,price',exposure:'uid
   for(const row of old[table])ops.push(insert(table,cols,cols.split(',').map(k=>row[k])));
 }
 await db.batch(ops);
-if(process.argv.includes('--verify')){
+if(backup||process.argv.includes('--verify')){
   const copy=await snapshot(db);
   for(const key of ['rows','history','exposure','scans'])if(copy[key].length!==old[key].length)throw Error(key);
   console.log('Archive round trip passed');

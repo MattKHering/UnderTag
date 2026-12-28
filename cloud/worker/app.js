@@ -39,7 +39,6 @@ async function load(reload=false){
     const alert=next.fresh.find(a=>!p.settings.quiet||hour>=7&&hour<22||a.reason==='Possible pricing error');
     if(alert&&p.notifications)notify(alert.reason+' · '+usd(alert.price)+' · '+alert.title);
 
-
     if(id!==request)return;
     if(!data)$('#source').insertAdjacentHTML('beforeend',[...next.sources,{source:"My stores"}].map(s=>'<option>'+esc(s.source)+'</option>').join(''));
     data=next;
@@ -106,14 +105,15 @@ function render(){
     return;
   }
   const q=$('#search').value.toLowerCase().trim(),src=$('#source').value,max=$('#max').value;
-  const items=data.items.filter(i=>visible(i)&&(page==='Saved'?i.saved:!i.duplicate&&(i.live||page==='Feed'&&!data.items.some(x=>x.live)&&i.active)&&i.action!=='hidden')&&(page!=='Lows'||lowFilters[lowMode](i))
+  const stale=!data.items.some(x=>x.live);
+  const items=data.items.filter(i=>visible(i)&&(page==='Saved'?i.saved:!i.duplicate&&(i.live||page==='Feed'&&stale&&i.active&&i.source!=='My stores')&&i.action!=='hidden')&&(page!=='Lows'||lowFilters[lowMode](i))
       &&(!$('#condition').value||i.condition===$('#condition').value)&&i.score>=Number($('#score').value)&&i.discount>=Number($('#off').value)&&i.savings>=Math.round(100*Number($('#saving').value))
       &&(!src||src===i.source)&&(!max||(i.price!=null&&i.price<=Math.round(max*100)))
       &&(i.title+' '+(i.product||'')+' '+(i.retailer||'')+' '+i.source+' '+(i.store||'')+' '+(i.code||'')+' '+(i.sku||'')).toLowerCase().includes(q));
   const dir=$('#sort').selectedIndex;
   if(dir>=3)items.sort((a,b)=>b[['score','drop','discount','relevance','savings'][dir-3]]-a[['score','drop','discount','relevance','savings'][dir-3]]);
   else if(dir) items.sort((a,b)=>a.price==null?1:b.price==null?-1:(a.price-b.price)*(dir===1?1:-1));
-  info.textContent=items.length+' listings · Select a title for price history. Confirm price and availability at the store.';
+  info.textContent=(stale&&page==='Feed'?'Last known listings · availability unverified · ':'')+items.length+' listings · Select a title for price history. Confirm price and availability at the store.';
   list.innerHTML=items.map(card).join('')||'<div class="panel">'+(page==='Lows'?'A first price sets the baseline. A later drop or return to a previous low will appear here.':page==='Saved'?'Star a listing to keep it here.':mode==='Local'?'No recent reports within range. Add a store observation above or connect a store feed.':mode==='Radar'?'No qualifying anomalies. UnderTag needs previous prices or competing offers.':'No matching listings. Check filters or source health.')+'</div>';
 }
 function chart(points){
@@ -124,7 +124,6 @@ function chart(points){
 }
 async function detail(i){
   const {points,stats:s,week,month,offer,target,timeline}=details(i);
-
 
   if(!offer)throw Error();
   i={reasons:[],peers:[],score:0,...offer,...i,target};s.week=week;s.month=month;
@@ -265,28 +264,8 @@ async function push(enable){
 }
 async function update(clicked=false){
   await load(true);
-  if(clicked)toast('Showing the latest available observations');
+  if(clicked&&data)toast('Showing the latest available observations');
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 document.addEventListener('click',e=>{
   if(e.target.dataset.mode){mode=e.target.dataset.mode;render()}
@@ -315,7 +294,6 @@ async function loadArchive(){
     const q=params.get('q').trim().toLowerCase(),src=params.get('source');
     const matches=data.items.filter(i=>(!src||i.source===src)&&[i.title,i.product,i.retailer,i.store,i.sku,i.code].join(' ').toLowerCase().includes(q)).sort((a,b)=>b.first-a.first);
     const result={items:matches.slice(offset,offset+40),more:matches.length>offset+40};
-
 
     if(request!==archiveRequest||page!=='Archive')return;
     archived=result.items;

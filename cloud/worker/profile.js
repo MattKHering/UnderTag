@@ -88,10 +88,13 @@ export function dashboard(raw,p){
   for(const i of items){
     const ruleHit=i.watch; i.watch=!!(ruleHit||i.target);
     const last=previous[i.id];
-    if(!i.live||!i.price||i.duplicate||i.action==='hidden')continue;
+    if(!i.live||!i.price||i.duplicate||i.action==='hidden'){
+      if(last&&health.some(h=>h.source===i.source&&h.state!=='Online'))current[i.id]=last;
+      continue;
+    }
     current[i.id]={price:i.price};
     if(last?.price===i.price)continue;
-    const reason=targetHit(i.target,i,last)||(ruleHit?'Watchlist':i.saved&&!last&&p.previous&&p.settings.returns!==false&&i.first<p.checked?'Saved listing returned':i.anomaly&&p.settings.radar!==false?'Possible pricing error':p.settings.records!==false&&['New low','Matched low'].includes(i.status)?i.status:'');
+    const reason=targetHit(i.target,i,last)||(ruleHit&&(!last||i.price<last.price)?'Watchlist':i.saved&&!last&&p.previous&&p.settings.returns!==false&&i.first<p.checked?'Saved listing returned':i.anomaly&&p.settings.radar!==false?'Possible pricing error':p.settings.records!==false&&['New low','Matched low'].includes(i.status)?i.status:'');
     if(reason&&p.previous)fresh.push({reason,id:Date.now()+fresh.length,item:i.id,stamp,title:i.title,url:i.url,price:i.price});
   }
   p.previous=current;p.checked=stamp;
