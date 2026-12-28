@@ -26,8 +26,16 @@ KEY = os.getenv("WOOT_API_KEY")
 DAY = 86400
 
 
+class ClosingConnection(sqlite3.Connection):
+    def __exit__(self, *args):
+        try:
+            return super().__exit__(*args)
+        finally:
+            self.close()
+
+
 def connect():
-    db = sqlite3.connect(DB, timeout=15)
+    db = sqlite3.connect(DB, timeout=15, factory=ClosingConnection)
     db.row_factory = sqlite3.Row
     return db
 
@@ -231,3 +239,4 @@ def backfill(path):
             if not stamp.tzinfo or not first or stamp.timestamp() >= first:
                 raise ValueError("Use an existing priced ID and earlier timestamp with timezone, newest first")
             db.execute("insert into history values(?,?,?)", (key, int(stamp.timestamp()), cents(row["usd"])))
+
