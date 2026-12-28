@@ -19,7 +19,7 @@ export function headline(t){
 }
 export const safe=x=>{try{const u=new URL(x);return u.protocol==='https:'&&!u.username&&!u.password?u.href:''}catch{return ''}};
 export async function get(url,headers={}){
-  const r=await fetch(url,{headers:{'User-Agent':'UnderTag/1.0 (personal feed reader)',...headers},signal:AbortSignal.timeout(18000),redirect:headers['x-api-key']?'error':'follow'});
+  const r=await fetch(url,{headers:{'User-Agent':'UnderTag/1.0 (personal feed reader)',...headers},signal:AbortSignal.timeout(18000),redirect:headers['x-api-key']||url.includes('apiKey=')?'error':'follow'});
   if(!r.ok)throw Error('HTTP '+r.status);
   const txt=await r.text();
   if(txt.length>3e6||/<!DOCTYPE/i.test(txt))throw Error('Unexpected feed');

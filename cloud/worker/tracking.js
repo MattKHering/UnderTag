@@ -40,14 +40,14 @@ export async function seriesFor(db,id){
     ORDER BY h.stamp,h.id`).bind(id,id).all()).results;
   return rows.map(r=>[r.stamp,r.price,r.id]);
 }
-export async function archive(db,u){
+export async function archive(db,u,publicOnly=false){
   const q=(u.searchParams.get('q')||'').trim().toLowerCase().slice(0,120);
   const src=u.searchParams.get('source')||'';
   const offset=Math.max(0,Math.min(1000000,parseInt(u.searchParams.get('offset'))||0));
-  const rows=(await db.prepare(`SELECT * FROM offers WHERE (?='' OR source=?)
+  const rows=(await db.prepare(`SELECT * FROM offers WHERE ${publicOnly?"source != 'My stores' AND ":""}(?='' OR source=?)
     AND instr(lower(json_extract(value,'$.title')||' '||coalesce(json_extract(value,'$.product'),'')||' '||coalesce(json_extract(value,'$.store'),'')||' '||coalesce(json_extract(value,'$.sku'),'')||' '||coalesce(json_extract(value,'$.retailer'),'')),?)>0
     ORDER BY first DESC,id DESC LIMIT 41 OFFSET ?`).bind(src,src,q,offset).all()).results;
-  return {more:rows.length>40,items:rows.slice(0,40).map(r=>({...JSON.parse(r.value),saved:r.saved,first:r.first,tag:r.tag||'',peers:[],archived:true}))};
+  return {more:rows.length>40,items:rows.slice(0,40).map(r=>({...JSON.parse(r.value),saved:publicOnly?0:r.saved,first:r.first,tag:publicOnly?"":r.tag||'',peers:[],archived:true}))};
 }
 export function targetHit(t,i,last){
   if(!t||!i.price||!i.live||last?.price===i.price)return '';

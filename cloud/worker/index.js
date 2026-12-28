@@ -4,6 +4,7 @@ import client from './app.js';
 import style from './style.css';
 import sw from './sw.js';
 import {now,normalize,report,cents,game,bestbuy} from './feeds.js';
+import {snapshot} from "./snapshot.js";
 import {init,points,read,refresh} from './store.js';
 import {stats,outlook} from './rank.js';
 import {keys,valid,notify} from './push.js';
@@ -12,13 +13,28 @@ const assets=new Map(Object.entries({'/':[html,'text/html'],'/app.js':[client,'t
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; img-src https: data:; base-uri 'none'; object-src 'none'; form-action 'self'"};
 const json=(v,status=200)=>Response.json(v,{headers,status});
 export default {
+ async scheduled(event,env,ctx){
+   ctx.waitUntil((async()=>{await init(env.DB);await refresh(env,env.PUBLIC_ORIGIN||'https://undertag.invalid')})());
+ },
  async fetch(request,env){
-  const u=new URL(request.url),path=u.pathname,db=env.DB;
+  const u=new URL(request.url),route=u.pathname,admin=route.startsWith("/admin/"),path=admin?route.slice(6):route,db=env.DB;
   if(request.method==='GET'&&assets.has(path)){
     const [value,mime]=assets.get(path);
     return new Response(value,{headers:{...headers,'Content-Type':mime+'; charset=utf-8'}});
   }
-  // The deployment must remain owner-private. Platform authentication includes service requests.
+  if(!admin){
+    if(request.method!=='GET')return json({},405);
+    if(path==='/data')return json(await snapshot(db,env));
+    if(path==='/archive')return json(await archive(db,u,true));
+    if(/^\/history\/[a-f0-9]{24}$/.test(path)){
+      const id=path.slice(9);
+      if(!await db.prepare("SELECT id FROM offers WHERE id=? AND source!='My stores'").bind(id).first())return json({},404);
+      return json({points:await points(db,id)});
+    }
+    if(path==='/compare')try{return json(await game(u.searchParams.get('id')))}catch{return json({},502)}
+    return json({},404);
+  }
+  if(!env.ADMIN_TOKEN||request.headers.get('Authorization')!=='Bearer '+env.ADMIN_TOKEN)return json({},401);
   if(request.method==='POST'&&(request.headers.get('content-type')!=='application/json'||(request.headers.has('Origin')&&request.headers.get('Origin')!==u.origin)))return json({},403);
   await init(db);
   if(request.method==='GET'){

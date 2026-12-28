@@ -1,0 +1,29 @@
+import fs from 'node:fs';
+import {localDB} from './local.mjs';
+import {init,refresh} from '../worker/store.js';
+import {scope} from '../worker/tracking.js';
+import {snapshot} from '../worker/snapshot.js';
+const file='../deals.json',old=JSON.parse(fs.readFileSync(file));
+const db=localDB();
+await init(db);
+const insert=(table,cols,values)=>db.prepare('INSERT OR IGNORE INTO '+table+' ('+cols+') VALUES ('+values.map(()=>'?').join(',')+')').bind(...values);
+const ops=[];
+for(const {first,active,...o} of old.rows){
+  ops.push(insert('offers','id,source,value,first,active',[o.id,o.source,JSON.stringify(o),first,active]));
+  if(o.product)ops.push(insert('products','id,scope',[o.id,scope(o)]));
+}
+for(const [table,cols] of Object.entries({history:'id,stamp,price',exposure:'uid,early,front',scans:'source,checked,success,count,error'})){
+  for(const row of old[table])ops.push(insert(table,cols,cols.split(',').map(k=>row[k])));
+}
+await db.batch(ops);
+if(process.argv.includes('--verify')){
+  const copy=await snapshot(db);
+  for(const key of ['rows','history','exposure','scans'])if(copy[key].length!==old[key].length)throw Error(key);
+  console.log('Archive round trip passed');
+}else{
+  const result=await refresh({DB:db},'https://mattkhering.github.io/UnderTag');
+  console.table(result.sources.map(({source,state,error,count})=>({source,state,error,count})));
+  const next=await snapshot(db);
+  if(next.rows.length<old.rows.length||next.history.length<old.history.length)throw Error('Archive shrink blocked');
+  fs.writeFileSync(file,JSON.stringify(next)+'\n');
+}

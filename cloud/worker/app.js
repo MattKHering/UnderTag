@@ -1,3 +1,7 @@
+import {profile,persist,change,dashboard,details} from './profile.js';
+import {game} from './feeds.js';
+const pages=document.documentElement.hasAttribute('data-pages');
+let cached;
 const $=s=>document.querySelector(s), list=$('#list'), dialog=$('dialog');
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const usd=n=>n==null?'—':(n/100).toLocaleString('en-US',{style:'currency',currency:'USD'});
@@ -6,7 +10,7 @@ const age=t=>{const m=Math.max(0,Math.floor((Date.now()/1000-t)/60));return m<60
 const link=(i,label='Open')=>'<a target="_blank" rel="noopener noreferrer" href="'+esc(i.url)+'">'+label+'</a>';
 let data, page=location.hash==='#Alerts'?'Alerts':'Feed', lastAlert, request=0;
 let mode='All',radius=50;
-const names={Archive:'Price history',Feed:'Live deals',Lows:'Record lows',Saved:'Saved deals',Alerts:'Watchlist & alerts',Sources:'Source health'};
+const names={Archive:'Price history',Feed:'Discover deals',Lows:'Record lows',Saved:'Saved deals',Alerts:'Watchlist & alerts',Sources:'Source health'};
 if(Object.hasOwn(names,location.hash.slice(1)))page=location.hash.slice(1);
 let archived=[],offset=0,archiveRequest=0,archiveTimer,layout=localStorage.getItem('layout')||'list',lowMode='Records';
 const findItem=id=>data.items.find(i=>i.id===id)||archived.find(i=>i.id===id);
@@ -19,12 +23,23 @@ window.addEventListener('hashchange',()=>{
   const active=$('nav .active');if(active)reveal(active);
 });
 function toast(msg){$('#toast').textContent=msg;setTimeout(()=>$('#toast').textContent='',4200)}
-async function load(){
+async function load(reload=false){
   const id=++request;
   try{
-    const res=await fetch('/data');
-    if(!res.ok)throw Error();
-    const next=await res.json();
+    if(!cached||reload){
+      const res=await fetch(pages?'./deals.json':'/data',{cache:'no-cache',credentials:'omit'});
+      if(!res.ok)throw Error();
+      const payload=await res.json();
+      if(id!==request)return;
+      cached=payload;
+    }
+    const p=profile(),next=dashboard(cached,p);
+    try{persist(p)}catch{toast('Browser storage unavailable')}
+    const hour=Number(new Intl.DateTimeFormat('en-US',{hour:'numeric',hourCycle:'h23',timeZone:'America/Detroit'}).format(new Date()));
+    const alert=next.fresh.find(a=>!p.settings.quiet||hour>=7&&hour<22||a.reason==='Possible pricing error');
+    if(alert&&p.notifications)notify(alert.reason+' · '+usd(alert.price)+' · '+alert.title);
+
+
     if(id!==request)return;
     if(!data)$('#source').insertAdjacentHTML('beforeend',[...next.sources,{source:"My stores"}].map(s=>'<option>'+esc(s.source)+'</option>').join(''));
     data=next;
@@ -37,8 +52,8 @@ async function load(){
 }
 async function post(path,body){
   try{
-    const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-    if(!r.ok)throw Error();
+    await change(profile(),path,body,findItem(body.id));
+
     document.activeElement.blur();await load();return true;
   }catch{toast('Could not save. Check the values and connection.')}
 }
@@ -55,7 +70,7 @@ function render(){
   if(!data)return;
   document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
   $('#heading').textContent=names[page];
-  $('#stamp').textContent='PERSONAL MONITOR  /  '+new Date().toLocaleTimeString();
+  $('#stamp').textContent='LAST SCAN  /  '+date(Math.max(0,...data.sources.map(s=>s.checked||0)))+(data.sources.some(s=>s.state==='Online')?'':' · STALE — CHECK SOURCES');
   $('#filters').style.display=['Alerts','Sources'].includes(page)?'none':'';
   const browse=['Feed','Saved','Lows'].includes(page);
   $('#more').hidden=!browse;
@@ -68,21 +83,21 @@ function render(){
   archiveRequest++;
   const info=$('#summary');
   if(page==='Sources'){
-    info.textContent='Minimum intervals while open. Background timing depends on the linked schedule. Listings can expire between checks.';
+    info.textContent='Scheduled scans check eligible feeds. Failed sources retry on the next eligible run. Confirm availability with the retailer.';
     const total=data.totals.reduce((n,s)=>n+s.total,0),recent=data.totals.reduce((n,s)=>n+s.recent,0);
-    list.innerHTML='<div class="panel group"><div><small>Listings observed</small><b>'+total+'</b></div><div><small>New in 24 hours</small><b>'+recent+'</b></div><div><small>Average head start over Frontpage</small><b>'+(data.lead.n?Math.round(data.lead.seconds/60)+' min · '+data.lead.n+' matches':'Awaiting matches')+'</b></div></div>'+data.sources.map(s=>`<div class="panel"><b>${esc(s.source)}</b> · ${s.state} · Every ${s.interval/60} min
+    list.innerHTML='<div class="panel group"><div><small>Listings observed</small><b>'+total+'</b></div><div><small>New in 24 hours</small><b>'+recent+'</b></div><div><small>Average head start over Frontpage</small><b>'+(data.lead.n?Math.round(data.lead.seconds/60)+' min · '+data.lead.n+' matches':'Awaiting matches')+'</b></div></div>'+data.sources.map(s=>`<div class="panel"><b>${esc(s.source)}</b> · ${s.state} · Minimum interval ${s.interval/60} min
       <p>${s.count??0} listings · Last successful scan ${date(s.success)}</p>${esc(s.error||'')}
       ${s.source==='Store reports'?'<p>Optional authorized price feed. Set STORE_FEED_URL to enable.</p>':s.source==='Woot'?'<p>First page only. Set WOOT_API_KEY on the server to enable.</p>':''}</div>`).join('');
     return;
   }
   if(page==='Alerts'){
-    info.textContent='New and matched record lows are automatic. Rules flag future priced listings and drops. Choose phone alerts below or use this inbox.';
+    info.textContent='Saved in this browser. Alerts are evaluated when UnderTag loads and while it stays open.';
     list.innerHTML=`<form class="panel" id="watch"><div class="wide"><b>Watch for a deal</b><p>Use &amp; for all words, | for alternatives and ! to exclude. Try laptop &amp; RTX &amp; !refurbished.</p></div><input name="keyword" aria-label="Keyword" maxlength="100" placeholder="Keyword or model">
       <input name="price" type="number" step=".01" min=".01" placeholder="Max price in USD" aria-label="Price">
       <input name="discount" type="number" min="1" max="100" aria-label="Minimum discount" placeholder="Min % off"><label><input name="lows" type="checkbox"> Record lows only</label><button class="primary">Add rule</button></form>
       ${data.rules.map(r=>'<div class="panel group"><div>'+esc(r.keyword||'All titles')+' · '+(r.ceiling?usd(r.ceiling):'Any price')+(r.discount?' · '+r.discount+'% off':'')+(r.lows?' · Lows only':'')+'</div><button data-remove="'+r.id+'">Remove</button></div>').join('')}
       ${data.targets.length?'<h2>Exact targets</h2>'+data.targets.map(t=>'<div class="panel group"><div><button class="title" data-detail="'+t.item+'">'+esc(t.title)+'</button><small>'+(t.ceiling?usd(t.ceiling)+' or less ':'')+(t.near?'Within '+t.near+'% of low':'')+'</small></div><button data-cancel="'+t.item+'">Remove</button></div>').join(''):''}
-      <div class="panel"><b>Automatic alerts</b><div class="group actions">${[['records','Record lows'],['returns','Saved listing returns'],['radar','Possible errors']].map(([id,label])=>'<label><input type="checkbox" id="'+id+'" '+(data.settings?.[id]===false?'':'checked')+'> '+label+'</label>').join('')}</div><p>Exact targets and watchlist rules work independently.</p><b>Delivery</b><p>On iPhone, add UnderTag to your Home Screen and open it there before enabling notifications.</p><div class="group"><button id="subscribe">Enable &amp; test push</button><button id="unsubscribe">Disable on this device</button><label><input type="checkbox" id="quiet" ${data.settings?.quiet?'checked':''}> Quiet 10 PM–7 AM Eastern except possible errors</label></div>${data.delivery?'<p>Last batch · '+date(data.delivery.stamp)+' · '+(data.delivery.muted?'Muted':data.delivery.sent+' sent, '+data.delivery.failed+' failed')+'</p>':''}</div><h2>Recent alerts</h2>${data.alerts.map(a=>'<div class="panel"><small>'+esc(a.reason)+' · '+date(a.stamp)+'</small><h3>'+usd(a.price)+' · '+esc(a.title)+'</h3>'+link(a)+'</div>').join('')||'<p>No alerts yet.</p>'}`;
+      <div class="panel"><b>Automatic alerts</b><div class="group actions">${[['records','Record lows'],['returns','Saved listing returns'],['radar','Possible errors']].map(([id,label])=>'<label><input type="checkbox" id="'+id+'" '+(data.settings?.[id]===false?'':'checked')+'> '+label+'</label>').join('')}</div><p>Exact targets and watchlist rules work independently.</p><b>Delivery</b><p>Allow browser notifications for new matches while this page is open.</p><div class="group"><button id="subscribe">Enable &amp; test alerts</button><button id="unsubscribe">Disable on this device</button><label><input type="checkbox" id="quiet" ${data.settings?.quiet?'checked':''}> Quiet 10 PM–7 AM Eastern except possible errors</label></div>${data.delivery?'<p>Last batch · '+date(data.delivery.stamp)+' · '+(data.delivery.muted?'Muted':data.delivery.sent+' sent, '+data.delivery.failed+' failed')+'</p>':''}</div><h2>Recent alerts</h2>${data.alerts.map(a=>'<div class="panel"><small>'+esc(a.reason)+' · '+date(a.stamp)+'</small><h3>'+usd(a.price)+' · '+esc(a.title)+'</h3>'+link(a)+'</div>').join('')||'<p>No alerts yet.</p>'}`;
     $('form').onsubmit=e=>{
       e.preventDefault();const f=e.target.elements;
       if(!f.keyword.value.trim()&&!f.price.value&&!f.discount.value&&!f.lows.checked)return toast('Enter a keyword or a price.');
@@ -91,7 +106,7 @@ function render(){
     return;
   }
   const q=$('#search').value.toLowerCase().trim(),src=$('#source').value,max=$('#max').value;
-  const items=data.items.filter(i=>visible(i)&&(page==='Saved'?i.saved:i.live&&i.action!=='hidden')&&(page!=='Lows'||lowFilters[lowMode](i))
+  const items=data.items.filter(i=>visible(i)&&(page==='Saved'?i.saved:!i.duplicate&&(i.live||page==='Feed'&&!data.items.some(x=>x.live)&&i.active)&&i.action!=='hidden')&&(page!=='Lows'||lowFilters[lowMode](i))
       &&(!$('#condition').value||i.condition===$('#condition').value)&&i.score>=Number($('#score').value)&&i.discount>=Number($('#off').value)&&i.savings>=Math.round(100*Number($('#saving').value))
       &&(!src||src===i.source)&&(!max||(i.price!=null&&i.price<=Math.round(max*100)))
       &&(i.title+' '+(i.product||'')+' '+(i.retailer||'')+' '+i.source+' '+(i.store||'')+' '+(i.code||'')+' '+(i.sku||'')).toLowerCase().includes(q));
@@ -108,9 +123,9 @@ function chart(points){
   return `<svg viewBox="0 0 480 120" role="img" aria-label="Observed price changes"><polyline points="${coords.join(' ')}" stroke="#247451" stroke-width="3" fill="none"/>${coords.map(([x,y],j)=>'<circle cx="'+x+'" cy="'+y+'" r="5" fill="#164531"><title>'+date(points[j][0])+' · '+usd(points[j][1])+'</title></circle>').join('')}</svg>`;
 }
 async function detail(i){
-  const r=await fetch('/history/'+i.id);
-  if(!r.ok)return toast('History unavailable');
-  const {points,stats:s,week,month,offer,target,timeline}=await r.json();
+  const {points,stats:s,week,month,offer,target,timeline}=details(i);
+
+
   if(!offer)throw Error();
   i={reasons:[],peers:[],score:0,...offer,...i,target};s.week=week;s.month=month;
   const metrics={'Latest observed':points.at(-1)?.[1],'Previous price':s.previous,'Recorded low':s.low,'Prior low':s.previousLow,'Recorded high':s.high,'Median':s.median,'Average':s.average,'Most common':s.mode,'Prior median':s.typical};
@@ -155,8 +170,8 @@ function reveal(button){
   else if(rect.right>area.right)parent.scrollLeft+=rect.right-area.right+8;
 }
 function controls(){
-  const home=page==='Feed',live=data.items.filter(i=>i.live);
-  $('#tools').innerHTML=home?`<div class="group"><span>${live.length} active listings</span><span>${live.filter(i=>i.status==='New low').length} new lows</span><span>${live.filter(i=>i.anomaly).length} possible errors</span><button id="scan">Check feeds</button></div>`:'';
+  const home=page==='Feed',live=data.items.filter(i=>i.live&&!i.duplicate);
+  $('#tools').innerHTML=home?`<div class="group"><span>${live.length} active listings</span><span>${live.filter(i=>i.status==='New low').length} new lows</span><span>${live.filter(i=>i.anomaly).length} possible errors</span><button id="scan">Refresh</button></div>`:'';
   const tabs=$('#tabs'), field=home?'mode':page==='Lows'?'low':'';
   // Only replace buttons when switching pages. Refreshes must keep focus and scroll position.
   if(tabs.dataset.field!==field){
@@ -230,33 +245,49 @@ function intelligence(i,points,s){
   }
   if(i.game){
     const target=$('#peers');target.textContent='Checking CheapShark…';
-    fetch('/compare?id='+encodeURIComponent(i.game)).then(r=>{if(!r.ok)throw Error();return r.json()}).then(g=>{
+    (pages?game(i.game).then(g=>Response.json(g)):fetch('/compare?id='+encodeURIComponent(i.game))).then(r=>{if(!r.ok)throw Error();return r.json()}).then(g=>{
       target.innerHTML='<p>CheapShark recorded low · '+usd(g.low)+' · '+date(g.date)+'</p>'+g.offers.map(o=>'<p>'+link(o,esc(o.store)+' · '+usd(o.price))+'</p>').join('');
     }).catch(()=>target.textContent='Store comparison unavailable');
   }
 }
-async function push(enable){
+async function notify(body){
   try{
-    if(!('serviceWorker' in navigator)||!('PushManager' in window))return toast('Open the installed Home Screen app to enable push.');
-    if(enable&&await Notification.requestPermission()!=='granted')return toast('Notifications are disabled.');
-    await navigator.serviceWorker.register('/sw.js');
-    const reg=await navigator.serviceWorker.ready;
-    let sub=await reg.pushManager.getSubscription();
-    if(enable){
-      const {key}=await (await fetch('/key')).json();
-      sub=sub||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
-      if(await post('/subscribe',sub.toJSON()))toast('Test sent');
-    }else if(sub&&await post('/unsubscribe',sub.toJSON())){await sub.unsubscribe();toast('Alerts disabled')}
-  }catch{toast('Push unavailable on this device')}
+    await navigator.serviceWorker.register('./sw.js');
+    const registration=await navigator.serviceWorker.ready;
+    await registration.showNotification('UnderTag',{body});
+  }catch{toast('Notifications unavailable on this device')}
+}
+async function push(enable){
+  if(enable&&(!('Notification' in window)||await Notification.requestPermission()!=='granted'))return toast('Notifications unavailable');
+  const p=profile();p.notifications=enable;persist(p);
+  if(enable)await notify('Alerts enabled while UnderTag is open');
+  else toast('Alerts disabled');
 }
 async function update(clicked=false){
-  if(clicked)toast('Checking feeds within source limits…');
-  try{
-    const res=await fetch('/refresh',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
-    if(!res.ok)throw Error();
-    await load();if(clicked)toast('Feed check complete');
-  }catch{toast('Scan unavailable. Check Sources.')}
+  await load(true);
+  if(clicked)toast('Showing the latest available observations');
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 document.addEventListener('click',e=>{
   if(e.target.dataset.mode){mode=e.target.dataset.mode;render()}
   if(e.target.id==='scan')update(true);
@@ -271,7 +302,7 @@ const lowFilters={
   'Within 10%':i=>i.previousLow&&i.price&&i.price<=i.previousLow*1.1,
   '30 days':i=>i.windows.includes(30),'90 days':i=>i.windows.includes(90),'1 year':i=>i.windows.includes(365)
 };
-load().then(()=>update());setInterval(()=>{if(!document.hidden)update()},60000);
+load();setInterval(()=>update(),300000);
 function spark(values){
   const lo=Math.min(...values),hi=Math.max(...values);
   const pts=values.map((v,k)=>[2+68*k/(values.length-1),22-(v-lo)*19/(hi-lo||1)]).join(' ');
@@ -281,9 +312,11 @@ async function loadArchive(){
   const request=++archiveRequest;
   const params=new URLSearchParams({offset,q:$('#search').value,source:$('#source').value});
   try{
-    const res=await fetch('/archive?'+params);
-    if(!res.ok)throw Error();
-    const result=await res.json();
+    const q=params.get('q').trim().toLowerCase(),src=params.get('source');
+    const matches=data.items.filter(i=>(!src||i.source===src)&&[i.title,i.product,i.retailer,i.store,i.sku,i.code].join(' ').toLowerCase().includes(q)).sort((a,b)=>b.first-a.first);
+    const result={items:matches.slice(offset,offset+40),more:matches.length>offset+40};
+
+
     if(request!==archiveRequest||page!=='Archive')return;
     archived=result.items;
     $('#summary').textContent='All observed listings, including expired offers. Prices are the last seen amounts. Select a title to inspect history.';

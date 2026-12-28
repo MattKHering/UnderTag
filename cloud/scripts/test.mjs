@@ -7,8 +7,8 @@ import {rank,stats,matches} from '../worker/rank.js';
 import {keys,valid} from '../worker/push.js';
 import {buildPushPayload} from '@block65/webcrypto-web-push';
 const url='https://example.org';
-const env={DB:localDB()};
-const api=(path,body)=>app.fetch(new Request(url+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{}),env);
+const env={DB:localDB(),ADMIN_TOKEN:"test"};
+const api=(path,body)=>app.fetch(new Request(url+"/admin"+path,body?{method:'POST',headers:{Authorization:'Bearer test','Content-Type':'application/json'},body:JSON.stringify(body)}:{headers:{Authorization:"Bearer test"}}),env);
 test('profile and report ingestion',async()=>{
  assert.equal((await api('/rule',{keyword:'monitor & !stand',price:'500'})).status,200);
  const row={title:'Monitor',store:'shop',location:'Local',usd:'244.99',url,sku:'3',code:'123456789012',observed:new Date().toISOString()};
@@ -60,12 +60,12 @@ test('accept only a single retailer product ID, never guesses from similar names
  assert.equal(identity(a,'Various sizes'),'');
 });
 test('history survives feed rotation, follows exact products and keeps conditions separate',async()=>{
- const e={DB:localDB()},db=e.DB;await init(db);
+ const e={DB:localDB(),ADMIN_TOKEN:"test"},db=e.DB;await init(db);
  const row={uid:'1',title:'Desk',url,price:8999,product:'Walmart 12345678'};
  const t=Math.floor(Date.now()/1000);
  const [a,b,c]=await normalize('Meh',[row,{...row,uid:'2',price:4000},{...row,uid:'3',price:800,condition:'Open box'}]);
  await ingest(db,'Meh',[a],t-100);
- const call=(path,body)=>app.fetch(new Request(url+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{}),e);
+ const call=(path,body)=>app.fetch(new Request(url+"/admin"+path,body?{method:'POST',headers:{Authorization:'Bearer test','Content-Type':'application/json'},body:JSON.stringify(body)}:{headers:{Authorization:"Bearer test"}}),e);
  assert.equal((await call('/target',{id:a.id,price:'45',near:5})).status,200);
  await ingest(db,'Meh',[b,c],t);
  const state=await read(db,e);
@@ -83,7 +83,7 @@ test('history survives feed rotation, follows exact products and keeps condition
  assert.equal((await read(db,e)).targets.length,0);
 });
 test('notify for a qualifying drop and suppress identical repeats',async()=>{
- const e={DB:localDB()},db=e.DB;await init(db);
+ const e={DB:localDB(),ADMIN_TOKEN:"test"},db=e.DB;await init(db);
  const [a]=await normalize('My stores',[{uid:'1',title:'Drive',price:10000,url}]);
  await ingest(db,'My stores',[a],Math.floor(Date.now()/1000)-100);
  await db.prepare('INSERT INTO targets VALUES(?,?,?,?)').bind(scope(a),a.id,9500,0).run();
@@ -98,4 +98,42 @@ test('window lows need a comparison and adequate history',()=>{
  const t=400*86400;
  assert.deepEqual(rank({price:200,title:'a'},[[1,800],[t-100,300],[t,200]],[],t).windows,[30,90,365]);
  assert.deepEqual(rank({price:200,title:'a'},[[t-100,300],[t,200]],[],t).windows,[]);
+});
+import {dashboard,profile,change,details} from '../worker/profile.js';
+test('public API is read only and excludes private data',async()=>{
+ const e={DB:localDB(),ADMIN_TOKEN:'secret'};
+ await init(e.DB);
+ const call=(path,method='GET')=>app.fetch(new Request(url+path,{method}),e);
+ for(const path of ['/save','/refresh','/report','/backfill','/settings','/subscribe']){
+   assert.equal((await call(path,'POST')).status,405);
+   assert.equal((await call('/admin'+path,'POST')).status,401);
+ }
+ assert.equal((await call('/admin/data')).status,401);
+ assert.equal((await call('/key')).status,404);
+ const [row]=await normalize('My stores',[{uid:'private',title:'private report',url,price:500}]);
+ await ingest(e.DB,'My stores',[row],1);
+ assert.equal((await call('/history/'+row.id)).status,404);
+ for(const path of ['/data','/archive']){
+   const r=await call(path);assert.equal(r.status,200);
+   assert.doesNotMatch(await r.text(),/private report|secret|saved|settings|targets|devices/);
+ }
+});
+test('browser targets persist across reload and trigger only below the ceiling',async()=>{
+ const storage=new Map();
+ globalThis.localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)};
+ const t=Math.floor(Date.now()/1000);
+ const [row]=await normalize('Meh',[{uid:'sku',title:'Desk',url,price:9000}]);
+ const id=row.id,raw={rows:[{...row,active:1,first:t}],scans:[{source:'Meh',success:t}],history:[{id,stamp:t-2,price:9000}],exposure:[]};
+ const p=profile();dashboard(raw,p);
+ await change(p,'/target',{id,price:'40'},row);
+ assert.equal(profile().targets[0].ceiling,4000);
+ raw.rows[0].price=6000;raw.history.push({id,stamp:t-1,price:6000});
+ p.settings.records=false;
+ assert.equal(dashboard(raw,p).fresh.length,0);
+ raw.rows[0].price=3900;raw.history.push({id,stamp:t,price:3900});
+ const d=dashboard(raw,p);
+ assert.equal(d.fresh[0].reason,'Price target');
+ assert.equal(details(d.items[0]).stats.low,3900);
+ assert.equal(dashboard(raw,p).fresh.length,0);
+ delete globalThis.localStorage;
 });
