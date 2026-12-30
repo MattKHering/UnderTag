@@ -137,3 +137,25 @@ test('browser targets persist across reload and trigger only below the ceiling',
  assert.equal(dashboard(raw,p).fresh.length,0);
  delete globalThis.localStorage;
 });
+
+test('new syndicated sources accept RSS and Atom without importing article text',async()=>{
+ const rss='<rss><channel><item><title>USB Hub $12.99 &amp; cable</title><link>https://example.org/deal?x=1&amp;y=2</link><description>Private article text</description></item><item><title>Save $20 off headphones</title><link>https://example.org/promo</link></item></channel></rss>';
+ const rows=parse('Clark Deals',rss);
+ assert.equal(rows[0].price,1299);
+ assert.equal(rows[0].url,'https://example.org/deal?x=1&y=2');
+ assert.equal(rows[1].price,null);
+ assert.doesNotMatch(JSON.stringify(rows),/Private article text/);
+ const atom='<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Clearance item 99¢</title><link rel="alternate" href="https://example.org/item"/><updated>2026-12-30T12:00:00Z</updated></entry></feed>';
+ const parsed=await normalize('TechBargains',parse('TechBargains',atom));
+ assert.equal(parsed.length,1);
+ assert.equal(parsed[0].price,99);
+ assert.throws(()=>parse('TechBargains','<html>not a feed</html>'),/Unexpected feed/);
+});
+import {directory} from '../worker/source-directory.js';
+test('requested source directory includes 46 safe direct links',()=>{
+ const entries=directory.flatMap(([,sites])=>sites);
+ assert.equal(entries.length,46);
+ assert.equal(new Set(entries.map(([name])=>name)).size,46);
+ assert.ok(entries.every(([,url])=>url.startsWith('https://')));
+ assert.ok(entries.some(([name,url])=>name==='Hidden Clearances'&&url==='https://www.hiddenclearances.com'));
+});

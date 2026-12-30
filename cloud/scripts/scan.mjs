@@ -23,9 +23,10 @@ if(backup||process.argv.includes('--verify')){
   for(const key of ['rows','history','exposure','scans'])if(copy[key].length!==old[key].length)throw Error(key);
   console.log('Archive round trip passed');
 }else{
-  const result=await refresh({DB:db},'https://mattkhering.github.io/UnderTag');
+  const env={DB:db,WOOT_API_KEY:process.env.WOOT_API_KEY};
+  const result=await refresh(env,'https://mattkhering.github.io/UnderTag');
   console.table(result.sources.map(({source,state,error,count})=>({source,state,error,count})));
-  const next=await snapshot(db);
+  const next=await snapshot(db,env);
   if(next.rows.length<old.rows.length||next.history.length<old.history.length)throw Error('Archive shrink blocked');
   fs.writeFileSync(file,JSON.stringify(next)+'\n');
 }

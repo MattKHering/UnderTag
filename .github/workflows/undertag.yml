@@ -26,6 +26,8 @@ jobs:
           node-version: 24
       - run: python3 -m unittest test_scanner
       - working-directory: cloud
+        env:
+          WOOT_API_KEY: ${{ secrets.WOOT_API_KEY }}
         run: |
           npm ci --ignore-scripts
           node scripts/bundle.mjs --pages

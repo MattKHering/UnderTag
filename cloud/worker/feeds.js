@@ -7,6 +7,8 @@ export const sources={
   Meh:['https://meh.com/feed.json',1800],
   Woot:['https://developer.woot.com/feed/All?page=1',900,'WOOT_API_KEY'],
   CheapShark:['https://www.cheapshark.com/api/1.0/deals?pageSize=60&onSale=1',3600],
+  'Clark Deals':['https://clarkdeals.com/feed/',1800],
+  TechBargains:['https://www.techbargains.com/rss.xml',1800],
   'Store reports':['',900,'STORE_FEED_URL']
 };
 export const now=()=>Math.floor(Date.now()/1000);
@@ -31,7 +33,32 @@ export async function game(id){
   const [g,stores]=await Promise.all(['games?id='+id,'stores'].map(async p=>JSON.parse(await get('https://www.cheapshark.com/api/1.0/'+p))));
   return {low:cents(g.cheapestPriceEver.price),date:g.cheapestPriceEver.date,offers:g.deals.map(d=>({store:stores.find(s=>s.storeID===d.storeID)?.storeName||d.storeID,price:cents(d.price),url:gameURL(d.dealID)})).filter(o=>o.price).sort((a,b)=>a.price-b.price)};
 }
+// Published RSS/Atom feeds only. Retain attributed headline, link and unambiguous headline price;
+// never copy the article body or guess a price from promotional prose.
+const syndicated=new Set(['Clark Deals','TechBargains']);
+const xmlText=x=>String(typeof x==='object'&&x!==null?x['#text']||'':x||'').replace(/&(?:amp|lt|gt|quot|apos|#\d{1,7}|#x[\da-f]{1,6});/gi,m=>{
+  const named={'&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&apos;':"'"};
+  if(named[m.toLowerCase()])return named[m.toLowerCase()];
+  const code=m.startsWith('&#x')?parseInt(m.slice(3,-1),16):parseInt(m.slice(2,-1),10);
+  return Number.isFinite(code)&&code>0&&code<=0x10ffff?String.fromCodePoint(code):m;
+}).trim();
+function syndicatedRows(raw){
+  const doc=new XMLParser({ignoreAttributes:false,parseTagValue:false,processEntities:false,removeNSPrefix:true}).parse(raw);
+  const items=doc.rss?.channel?.item??doc.feed?.entry;
+  if(!items)throw Error('Unexpected feed');
+  return [items].flat().map(i=>{
+    const links=[i.link||[]].flat();
+    const url=links.map(l=>typeof l==='object'&&l!==null?(l['@_rel']&&l['@_rel']!=='alternate'?'':xmlText(l['@_href']||l)):xmlText(l)).find(safe)||'';
+    const title=xmlText(i.title),published=Date.parse(xmlText(i.pubDate||i.published||i.updated))/1000;
+    // A cents-only amount is useful for clearance leads; ranges, coupons and "off" are not prices.
+    const cent=[...title.matchAll(/(?:^|\s)(\d{1,2})¢(?=\s|$|[,.!])/g)];
+    const price=cent.length===1&&!title.includes('$')&&!/\b(?:off|save|back|from|starting|up to|coupon)\b/i.test(title)?Number(cent[0][1])||null:headline(title);
+    return {uid:url,title,url,price,published};
+  }).filter(i=>i.url&&i.title);
+}
+
 export function parse(source,raw){
+  if(syndicated.has(source))return syndicatedRows(raw);
   if(source==='Meh')return JSON.parse(raw).items.map(i=>({uid:i.id,title:i.title,image:i.image,url:i.url,price:headline(i.title),published:Date.parse(i.date_published)/1000}));
   if(source==='Woot')return JSON.parse(raw).Items.filter(i=>!i.IsSoldOut&&i.SalePrice?.Minimum===i.SalePrice?.Maximum&&Date.parse(i.EndDate)>Date.now()).map(i=>({uid:i.OfferId,title:i.Title,image:i.Photo,url:i.Url,condition:i.Condition||'Unspecified',price:cents(i.SalePrice.Minimum),regular:cents(i.ListPrice?.Minimum),published:Date.parse(i.StartDate)/1000,expires:Date.parse(i.EndDate)/1000}));
   if(source==='CheapShark')return JSON.parse(raw).map(i=>({uid:i.gameID+'-'+i.storeID,game:i.gameID,title:i.title,image:i.thumb,url:gameURL(i.dealID),price:cents(i.salePrice),regular:cents(i.normalPrice),published:+i.lastChange}));

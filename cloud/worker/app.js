@@ -1,5 +1,6 @@
 import {profile,persist,change,dashboard,details} from './profile.js';
 import {game} from './feeds.js';
+import {directory} from './source-directory.js';
 const pages=document.documentElement.hasAttribute('data-pages');
 let cached;
 const $=s=>document.querySelector(s), list=$('#list'), dialog=$('dialog');
@@ -87,6 +88,13 @@ function render(){
     list.innerHTML='<div class="panel group"><div><small>Listings observed</small><b>'+total+'</b></div><div><small>New in 24 hours</small><b>'+recent+'</b></div><div><small>Average head start over Frontpage</small><b>'+(data.lead.n?Math.round(data.lead.seconds/60)+' min · '+data.lead.n+' matches':'Awaiting matches')+'</b></div></div>'+data.sources.map(s=>`<div class="panel"><b>${esc(s.source)}</b> · ${s.state} · Minimum interval ${s.interval/60} min
       <p>${s.count??0} listings · Last successful scan ${date(s.success)}</p>${esc(s.error||'')}
       ${s.source==='Store reports'?'<p>Optional authorized price feed. Set STORE_FEED_URL to enable.</p>':s.source==='Woot'?'<p>First page only. Set WOOT_API_KEY on the server to enable.</p>':''}</div>`).join('');
+
+    const healthByName=new Map(data.sources.map(s=>[s.source,s]));
+    const directoryHtml=directory.map(([category,entries],idx)=>'<details class="panel" '+(idx===0?'open':'')+'><summary><b>'+esc(category)+' ('+entries.length+')</b></summary>'+entries.map(([name,url,note])=>{
+      const health=healthByName.get(name),status=health?health.state:'Link only';
+      return '<div class="group" style="padding:.55rem 0;justify-content:space-between"><div><b>'+esc(name)+'</b><small> · '+esc(status)+'</small>'+(note?'<p>'+esc(note)+'</p>':'')+'</div>'+link({url},'Visit site')+'</div>';
+    }).join('')+'</details>').join('');
+    list.insertAdjacentHTML('beforeend','<h2>Source directory</h2><p>All requested sites. Link only means no approved automated feed is connected; use Visit site to verify offers directly.</p>'+directoryHtml);
     return;
   }
   if(page==='Alerts'){
