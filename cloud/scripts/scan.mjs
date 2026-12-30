@@ -3,6 +3,7 @@ import {localDB} from './local.mjs';
 import {init,refresh} from '../worker/store.js';
 import {scope} from '../worker/tracking.js';
 import {snapshot} from '../worker/snapshot.js';
+import {partnerConfig,scanPartners} from './partner-feeds.mjs';
 const file='../deals.json',old=JSON.parse(fs.readFileSync(file));
 const backup=process.argv.includes('--backup');
 if(backup&&fs.existsSync('archive.sqlite'))throw Error('Move the existing backup before exporting');
@@ -23,9 +24,12 @@ if(backup||process.argv.includes('--verify')){
   for(const key of ['rows','history','exposure','scans'])if(copy[key].length!==old[key].length)throw Error(key);
   console.log('Archive round trip passed');
 }else{
-  const env={DB:db,WOOT_API_KEY:process.env.WOOT_API_KEY};
+  const partners=partnerConfig(process.env.UNDERTAG_PARTNER_FEEDS);
+  const env={DB:db,WOOT_API_KEY:process.env.WOOT_API_KEY,PARTNER_SOURCES:partners.map(({source,interval})=>({source,interval}))};
   const result=await refresh(env,'https://mattkhering.github.io/UnderTag');
   console.table(result.sources.map(({source,state,error,count})=>({source,state,error,count})));
+  const partnerResults=await scanPartners(db,partners);
+  if(partnerResults.length)console.table(partnerResults);
   const next=await snapshot(db,env);
   if(next.rows.length<old.rows.length||next.history.length<old.history.length)throw Error('Archive shrink blocked');
   fs.writeFileSync(file,JSON.stringify(next)+'\n');

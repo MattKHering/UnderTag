@@ -26,14 +26,17 @@ jobs:
           node-version: 24
       - run: python3 -m unittest test_scanner
       - working-directory: cloud
-        env:
-          WOOT_API_KEY: ${{ secrets.WOOT_API_KEY }}
         run: |
           npm ci --ignore-scripts
           node scripts/bundle.mjs --pages
           node --test scripts/test.mjs
           node scripts/scan.mjs --verify
-          node scripts/scan.mjs
+      - name: Scan authorized feeds
+        working-directory: cloud
+        env:
+          WOOT_API_KEY: ${{ secrets.WOOT_API_KEY }}
+          UNDERTAG_PARTNER_FEEDS: ${{ secrets.UNDERTAG_PARTNER_FEEDS }}
+        run: node scripts/scan.mjs
       - run: |
           git config user.name github-actions[bot]
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com

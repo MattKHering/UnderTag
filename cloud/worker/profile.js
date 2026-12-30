@@ -49,9 +49,11 @@ export async function change(p,path,b,i){
 }
 export function dashboard(raw,p){
   const stamp=now(),series=new Map(),groups=new Map(),products=new Map();
-  const health=Object.entries(sources).map(([source,[,interval,key]])=>{
+  const configuredPartners=(raw.partnerSources||[]).filter(p=>typeof p.source==='string'&&p.source.endsWith(' API')&&Number.isFinite(p.interval));
+  const sourceRegistry=[...Object.entries(sources),...configuredPartners.map(p=>[p.source,['',p.interval]])];
+  const health=sourceRegistry.map(([source,[,interval,key]])=>{
     const h=raw.scans.find(s=>s.source===source)||{};
-    const state=key&&!raw.enabled?.includes(key)?(source==='Woot'?'Key needed':'Feed needed'):h.error?'Retrying':!h.success?'Starting':stamp-h.success>7200?'Stale':'Online';
+    const state=key&&!raw.enabled?.includes(key)?(source==='Woot'?'Key needed':'Feed needed'):h.error?'Retrying':!h.success?'Starting':stamp-h.success>Math.max(7200,interval*2)?'Stale':'Online';
     return {source,...h,interval,state};
   });
   const rows=[...raw.rows,...Object.values(p.reports)].map(o=>{

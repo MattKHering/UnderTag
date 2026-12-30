@@ -159,3 +159,56 @@ test('requested source directory includes 46 safe direct links',()=>{
  assert.ok(entries.every(([,url])=>url.startsWith('https://')));
  assert.ok(entries.some(([name,url])=>name==='Hidden Clearances'&&url==='https://www.hiddenclearances.com'));
 });
+
+import {partnerConfig,partnerRows,scanPartners} from './partner-feeds.mjs';
+import {snapshot} from '../worker/snapshot.js';
+test('all 46 directory providers can accept individually authorized partner feeds',()=>{
+ const config=Object.fromEntries(directory.flatMap(([,entries])=>entries.map(([name])=>[name,{endpoint:'https://feed.example.org/offers',format:'json',publicArchiveAllowed:true}])));
+ assert.equal(partnerConfig(JSON.stringify(config)).length,46);
+ assert.throws(()=>partnerConfig(JSON.stringify({Woot:{...config.Woot,publicArchiveAllowed:false}})),/Invalid authorized/);
+ assert.throws(()=>partnerConfig(JSON.stringify({Woot:{...config.Woot,endpoint:'http://localhost:3000'}})),/Invalid authorized/);
+ assert.throws(()=>partnerConfig(JSON.stringify({Unknown:config.Woot})),/Invalid authorized/);
+});
+test('licensed API imports only mapped public fields; auth never enters the archive',async()=>{
+ const configs=partnerConfig(JSON.stringify({'Hidden Clearances':{
+   endpoint:'https://feed.example.org/retailer',format:'json',publicArchiveAllowed:true,itemsPath:'deals',
+   auth:{type:'bearer',token:'TEST_PRIVATE_SECRET'},fields:{uid:'sku',title:'name',url:'link',price:'sale.usd',regular:'sale.regular'}
+ }}));
+ const [c]=configs;
+ const payload={deals:[
+   {sku:'one',name:'Desk lamp',link:'https://shop.example.org/lamp',sale:{usd:'12.99',regular:'29.99'},private:'TEST_PRIVATE_SECRET'},
+   {sku:'two',name:'Private item',link:'https://shop.example.org/item?access_token=TEST_PRIVATE_SECRET',sale:{usd:'9.99'}},
+   {sku:'three',name:'TEST_PRIVATE_SECRET',link:'https://shop.example.org/other',sale:{usd:'2'}}
+ ]};
+ const parsed=partnerRows(c,JSON.stringify(payload));
+ assert.equal(parsed.length,1);assert.equal(parsed[0].price,1299);
+ assert.doesNotMatch(JSON.stringify(parsed),/TEST_PRIVATE_SECRET|feed.example.org|private/);
+ const db=localDB();await init(db);
+ const originalFetch=globalThis.fetch;
+ try{
+   globalThis.fetch=async(url,opts)=>{
+     assert.equal(url,c.endpoint);assert.equal(opts.headers.Authorization,'Bearer TEST_PRIVATE_SECRET');
+     assert.equal(opts.redirect,'error');
+     return new Response(JSON.stringify(payload));
+   };
+   const results=await scanPartners(db,configs);assert.equal(results[0].state,'Online');
+   const data=await snapshot(db,{PARTNER_SOURCES:configs.map(({source,interval})=>({source,interval}))});
+   assert.equal(data.rows.length,1);assert.equal(data.history[0].price,1299);
+   assert.deepEqual(data.partnerSources,[{source:'Hidden Clearances API',interval:3600}]);
+   assert.doesNotMatch(JSON.stringify(data),/TEST_PRIVATE_SECRET|feed.example.org/);
+   const d=dashboard(data,{saved:{},tags:{},feedback:{},rules:[],targets:[],reports:{},imports:{},alerts:[],settings:{}});
+   assert.equal(d.sources.find(s=>s.source==='Hidden Clearances API').state,'Online');
+   assert.equal(d.items[0].live,true);
+   assert.equal((await scanPartners(db,configs))[0].state,'Not due');
+ }finally{globalThis.fetch=originalFetch}
+});
+test('failed provider keeps the previous scan without exposing its request details',async()=>{
+ const [c]=partnerConfig(JSON.stringify({'Tanga':{endpoint:'https://feed.example.org/data',format:'json',publicArchiveAllowed:true}}));
+ const db=localDB();await init(db);
+ const originalFetch=globalThis.fetch;
+ try{
+   globalThis.fetch=async()=>new Response('denied',{status:403});
+   const [r]=await scanPartners(db,[c]);assert.equal(r.error,'HTTP 403');
+   assert.equal(r.state,'Retrying');
+ }finally{globalThis.fetch=originalFetch}
+});

@@ -211,3 +211,75 @@ export const directory = [
     ]
   ]
 ];
+
+// Official access information; these links are not evidence of API credentials or approval.
+export const accessInfo={
+  "Hidden Clearances": [
+    "https://www.hiddenclearances.com/terms",
+    "Written authorization required for automated data reuse."
+  ],
+  "Costco97": [
+    "https://costco97.com/terms-and-conditions/",
+    "Written permission required for bulk collection."
+  ],
+  "PennyCentral": [
+    "https://www.pennycentral.com/terms-of-service",
+    "Automated collection restrictions apply."
+  ],
+  "Woot": [
+    "https://developer.woot.com/",
+    "Official API; key required."
+  ],
+  "Meh": [
+    "https://meh.com/developers-developers-developers",
+    "Public JSON already scanned; optional developer key."
+  ],
+  "MorningSave": [
+    "https://morningsave.com/affiliates",
+    "Partner access; ask about a licensed data feed."
+  ],
+  "SideDeal": [
+    "https://morningsave.com/affiliates",
+    "Partner access; ask about a licensed data feed."
+  ],
+  "UntilGone": [
+    "https://untilgone.com/affiliates/",
+    "Affiliate program; confirm data feed and archive rights."
+  ],
+  "Newegg Shell Shocker": [
+    "https://promotions.newegg.com/affiliate_program/affiliate.html",
+    "Affiliate program offers catalog and RSS tools."
+  ],
+  "Amazon Outlet": [
+    "https://affiliate-program.amazon.com/creatorsapi/docs/",
+    "Creators API has eligibility and short cache limits; not an archival feed."
+  ],
+  "Amazon Resale": [
+    "https://affiliate-program.amazon.com/creatorsapi/docs/",
+    "Creators API has eligibility and short cache limits; not an archival feed."
+  ],
+  "Best Buy Outlet": [
+    "https://developer.bestbuy.com/apis",
+    "Products and open-box APIs; standard terms limit caching."
+  ],
+  "Slickdeals": [
+    "https://slickdeals.net/corp/api-sales/",
+    "Official partner API; RSS already scanned."
+  ],
+  "DealNews": [
+    "https://www.dealnews.com/pages/rss.html",
+    "Public RSS with presentation restrictions; permission needed for archival transformation."
+  ],
+  "Hip2Save": [
+    "https://hip2save.com/website-terms-of-use/",
+    "Personal RSS reading; public republication restricted."
+  ],
+  "Liquidation.com": [
+    "https://www.liquidation.com/c/partner/affiliate/index.html",
+    "Affiliate program; confirm availability and archive rights for a data feed."
+  ],
+  "TechBargains": [
+    "https://www.techbargains.com/rss.xml",
+    "Published RSS; scanner received HTTP 403. No bypass."
+  ]
+};

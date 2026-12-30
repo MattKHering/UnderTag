@@ -35,3 +35,36 @@ Rolling records require observations spanning the window and an earlier higher p
 Sources lists all 46 requested sites by category, with direct links and truthful scan status. Clark Deals (`https://clarkdeals.com/feed/`) and TechBargains (`https://www.techbargains.com/rss.xml`) use published RSS/Atom feeds, with attributed headline, original link and unambiguous headline price only. Initial availability is checked by Actions; invalid or inaccessible feeds stay in retry status. Hidden Clearances, Costco97, Hip2Save and DealNews remain direct links because their terms restrict automated collection, public republication or feed presentation. Other link-only sources require a documented authorized feed or API before automatic scanning; no private endpoints, account scraping or paywall bypass. Neither local inventory nor price validity is guaranteed by an upstream post.
 
 On Pages, an operator may optionally configure the `WOOT_API_KEY` repository or environment secret for an authorized Woot API integration. Actions passes it to the scanner at runtime; only its enabled flag is published, not the key. Without it Woot remains Key needed.
+
+
+## Authorized partner APIs (GitHub Pages)
+
+Every source in the 46-site directory supports an individually configured partner feed. This is a generic connector, not a claim that each site exposes a public API. Obtain the provider's actual HTTPS endpoint and permission to publish and retain its prices in a **public, permanent historical archive** before enabling it. If standard terms limit caching (for example, Amazon Creators API or the Best Buy developer API), use the official site or a separately licensed archive-capable feed instead. Do not place provider access tokens, cookies or endpoint URLs in public code or in chat.
+
+Set a repository/environment Actions secret named UNDERTAG_PARTNER_FEEDS (Settings → Secrets and variables → Actions). Its JSON object is keyed by the exact source directory name. Example using fictional endpoint and credential placeholders:
+
+~~~json
+{
+  "Hidden Clearances": {
+    "publicArchiveAllowed": true,
+    "endpoint": "https://feeds.example.com/authorized-deals",
+    "format": "json",
+    "auth": {"type":"bearer","token":"REPLACE_WITH_PROVIDER_ISSUED_TOKEN"},
+    "intervalMinutes": 60,
+    "itemsPath": "offers",
+    "fields": {
+      "uid": "productId",
+      "title": "name",
+      "url": "productUrl",
+      "price": "prices.current",
+      "regular": "prices.regular",
+      "currency": "currency"
+    },
+    "priceUnit": "usd"
+  }
+}
+~~~
+
+The example is **not a real Hidden Clearances API**. Only configure it after the site grants express permission. Use the same schema for any listed provider. A JSON endpoint can return an array directly (omit itemsPath) or an array at the configured dot-separated path. A licensed RSS/Atom endpoint uses format "rss", without field mapping. Optional fields: condition, published, expires. USD is the only supported currency; set priceUnit to "cents" for integer cents. Auth is optional and supports bearer and x-api-key; other auth protocols, pagination, CSV or proprietary formats need additional adapters. Interval minimum is 30 minutes and actual execution depends on Actions scheduling. The connector caps each response at 200 items, preserves the original listing URL, does not follow redirects, and emits only whitelisted public fields. Failed checks keep previous observations. Invalid configuration fails closed rather than silently enabling an unapproved feed.
+
+The dashboard shows each configured provider as "<provider> API", with actual scan status and independent price history. It publishes only the provider name and interval, not the request endpoint, headers or token. Unconfigured entries remain direct links and do not count as successfully scanned. Access information is added for providers with verified developer/partner programs; program approval alone does not imply archive rights. The optional Woot native API continues using WOOT_API_KEY. This connector is for the GitHub Actions Pages scanner; independent Worker migration requires its own server-side credential and scheduling configuration.

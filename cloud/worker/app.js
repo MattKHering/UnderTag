@@ -1,6 +1,6 @@
 import {profile,persist,change,dashboard,details} from './profile.js';
 import {game} from './feeds.js';
-import {directory} from './source-directory.js';
+import {directory,accessInfo} from './source-directory.js';
 const pages=document.documentElement.hasAttribute('data-pages');
 let cached;
 const $=s=>document.querySelector(s), list=$('#list'), dialog=$('dialog');
@@ -91,10 +91,11 @@ function render(){
 
     const healthByName=new Map(data.sources.map(s=>[s.source,s]));
     const directoryHtml=directory.map(([category,entries],idx)=>'<details class="panel" '+(idx===0?'open':'')+'><summary><b>'+esc(category)+' ('+entries.length+')</b></summary>'+entries.map(([name,url,note])=>{
-      const health=healthByName.get(name),status=health?health.state:'Link only';
-      return '<div class="group" style="padding:.55rem 0;justify-content:space-between"><div><b>'+esc(name)+'</b><small> · '+esc(status)+'</small>'+(note?'<p>'+esc(note)+'</p>':'')+'</div>'+link({url},'Visit site')+'</div>';
+      const api=healthByName.get(name+' API'),health=api||healthByName.get(name),status=api?'API · '+api.state:health?health.state:'API approval needed';
+      const access=accessInfo[name];
+      return '<div class="group" style="padding:.55rem 0;justify-content:space-between"><div><b>'+esc(name)+'</b><small> · '+esc(status)+'</small>'+(note?'<p>'+esc(note)+'</p>':'')+(access?'<small>'+esc(access[1])+'</small>':'')+'</div><div class="group">'+link({url},'Visit site')+(access?' '+link({url:access[0]},'Access info'):'')+'</div>'+'</div>';
     }).join('')+'</details>').join('');
-    list.insertAdjacentHTML('beforeend','<h2>Source directory</h2><p>All requested sites. Link only means no approved automated feed is connected; use Visit site to verify offers directly.</p>'+directoryHtml);
+    list.insertAdjacentHTML('beforeend','<h2>Source directory</h2><p>All requested sites. API approval needed means no authorized feed is configured. Access info links to published developer or partner programs where available. API keys are configured by the operator, never in this page.</p>'+directoryHtml);
     return;
   }
   if(page==='Alerts'){

@@ -8,5 +8,6 @@ export async function snapshot(db,env={}){
   ].map(sql=>db.prepare(sql)));
   return {rows:offers.results.map(({value,...rest})=>({...JSON.parse(value),...rest})),
     history:history.results,scans:scans.results,exposure:exposure.results,
+    partnerSources:(env.PARTNER_SOURCES||[]).map(({source,interval})=>({source,interval})),
     enabled:['WOOT_API_KEY','STORE_FEED_URL'].filter(k=>env[k])};
 }
