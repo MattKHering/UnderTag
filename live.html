@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#112c24"><title>UnderTag • Direct feeds</title><link rel="stylesheet" href="./cloud/worker/style.css">
+<style>
+.feed-nav a{background:transparent;border-color:#527166;color:white;white-space:nowrap}
+.feed-nav a.active{background:#bcfc78;color:#112c24}.feed-state{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:16px 0}
+.feed-state .panel{margin:0}.feed-state h2{font-size:18px;margin:5px 0}.feed-state p{margin:5px 0}.feed-filter{display:flex;flex-wrap:wrap;gap:8px}.feed-filter input{flex:1;min-width:150px}.offer{display:flex;align-items:flex-start;gap:16px}.offer h2{font-size:18px;margin:4px 0}.offer p{margin:5px 0;white-space:pre-wrap}.offer .side{min-width:130px;text-align:right}.offer a{margin-top:8px}.offer .evidence{padding:0;border:0;text-decoration:underline;background:none}.offer .price{text-align:right}.offer .code{font-weight:700}.fazy-frame{width:100%;border:0;min-height:460px}
+@media(max-width:580px){.offer{display:block}.offer .side,.offer .price{text-align:left}.feed-filter{display:grid;grid-template-columns:1fr 1fr}.feed-filter input{grid-column:1/-1;width:100%}}
+</style><script type="module" src="./live-feeds-ui.js"></script></head>
+<body><header><div class="wrap top"><strong>UnderTag</strong><nav class="feed-nav"><a href="./">Discover</a><a href="./#Leads">Web leads</a><a class="active" href="./live.html" aria-current="page">Direct feeds</a></nav><a href="./#Sources" style="background:none;color:white;border-color:#527166">Sources</a></div></header>
+<main class="wrap"><small>CURRENT OFFERS</small><h1>Direct feeds</h1>
+<p>Updates with the scheduled server scan. These attributed offers and coupons are a current-only snapshot, not UnderTag price-history records. Confirm the price, conditions and availability at the source.</p>
+<div id="feeds" class="feed-state" aria-live="polite"></div>
+<div class="feed-filter"><input type="search" id="query" aria-label="Find a deal or merchant" placeholder="Find a deal or merchant"><select id="provider" aria-label="Provider"><option value="">All feeds</option></select><select id="kind" aria-label="Offer type"><option value="">All offers</option><option value="deal">Product deals</option><option value="coupon">Coupons</option><option value="giveaway">Free games</option></select><button id="refresh">Refresh snapshot</button></div>
+<p id="summary" aria-live="polite">Loading current feeds…</p><div id="offers"></div><button id="more-offers" hidden>Show more offers</button>
+<div class="panel"><h2>Live Fazy product search</h2><p>Search the provider's current US deals and price records directly. Results are supplied by Fazy and may include affiliate links. No results are saved to the UnderTag archive.</p>
+<form id="fazy-form"><input id="fazy-query" type="search" required maxlength="150" placeholder="e.g. cordless drill" aria-label="Search Fazy"><button class="primary" type="submit">Search Fazy</button></form><div id="fazy-result"></div></div>
+<div class="panel"><h2>DealNews RSS</h2><p>Read the original, complete RSS feed with all referral links intact. DealNews does not allow transforming its feed display, so it is separate from UnderTag history.</p><a href="https://www.dealnews.com/?rss=1&amp;sort=time" target="_blank" rel="noopener noreferrer">Open original RSS feed</a></div>
+</main></body></html>
