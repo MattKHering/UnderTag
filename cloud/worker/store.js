@@ -2,6 +2,7 @@ import {scope,schema,targetHit,enrich} from './tracking.js';
 import {sources,now,download} from './feeds.js';
 import {rank,matches} from './rank.js';
 import {notify} from './push.js';
+import {isDue} from './scan-policy.js';
 export async function init(db){
   await db.batch([
     'CREATE TABLE IF NOT EXISTS prefs(id TEXT PRIMARY KEY,value TEXT)',
@@ -99,11 +100,11 @@ export async function refresh(env,origin,manual){
     const before=await read(db,env),old=new Map(before.items.map(i=>[i.id,i]));
     if(manual)await ingest(db,'My stores',manual,stamp);
     else {
-      const due=before.sources.filter(h=>!h.state.endsWith('needed')&&stamp-(h.checked||0)>=h.interval);
+      const due=before.sources.filter(h=>isDue(h,stamp));
       await Promise.all(due.map(async h=>{
         try{await ingest(db,h.source,await download(h.source,env),stamp)}
         catch(e){
-          const msg=/^HTTP \d+$|^Empty feed$|^Unexpected feed$|^Invalid report$/.test(e.message)?e.message:'Check source availability or format';
+          const msg=/^(?:HTTP \d{3}(?: · Retry after \d+s)?|Empty feed|Unexpected feed|Invalid report)$/.test(e.message)?e.message:'Check source availability or format';
           await db.prepare(`INSERT INTO scans VALUES(?,?,NULL,0,?) ON CONFLICT(source) DO UPDATE SET checked=excluded.checked,error=excluded.error`).bind(h.source,stamp,msg).run();
         }
       }));

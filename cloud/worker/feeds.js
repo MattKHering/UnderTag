@@ -1,13 +1,14 @@
 import {identity} from './tracking.js';
+import {httpError} from './scan-policy.js';
 import {XMLParser} from 'fast-xml-parser';
 export const sources={
   Slickdeals:['https://slickdeals.net/forums/external.php?type=RSS2&forumids=9',300],
-  "Ben's Bargains":['https://bensbargains.com/rss/',900],
-  Frontpage:['https://slickdeals.net/newsearch.php?mode=frontpage&searcharea=deals&searchin=first&rss=1',900],
-  Meh:['https://meh.com/feed.json',1800],
+  "Ben's Bargains":['https://bensbargains.com/rss/',300],
+  Frontpage:['https://slickdeals.net/newsearch.php?mode=frontpage&searcharea=deals&searchin=first&rss=1',300],
+  Meh:['https://meh.com/feed.json',300],
   Woot:['https://developer.woot.com/feed/All?page=1',900,'WOOT_API_KEY'],
   CheapShark:['https://www.cheapshark.com/api/1.0/deals?pageSize=60&onSale=1',3600],
-  'Clark Deals':['https://clarkdeals.com/feed/',1800],
+  'Clark Deals':['https://clarkdeals.com/feed/',900],
   TechBargains:['https://www.techbargains.com/rss.xml',1800],
   'Store reports':['',900,'STORE_FEED_URL']
 };
@@ -22,7 +23,7 @@ export function headline(t){
 export const safe=x=>{try{const u=new URL(x);return u.protocol==='https:'&&!u.username&&!u.password?u.href:''}catch{return ''}};
 export async function get(url,headers={}){
   const r=await fetch(url,{headers:{'User-Agent':'UnderTag/1.0 (personal feed reader)',...headers},signal:AbortSignal.timeout(18000),redirect:headers['x-api-key']||url.includes('apiKey=')?'error':'follow'});
-  if(!r.ok)throw Error('HTTP '+r.status);
+  if(!r.ok)throw httpError(r);
   const txt=await r.text();
   if(txt.length>3e6||/<!DOCTYPE/i.test(txt))throw Error('Unexpected feed');
   return txt;

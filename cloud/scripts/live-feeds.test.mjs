@@ -27,7 +27,7 @@ test('scans fail independently without inventing rows',async()=>{
 
 test('fast scheduled scans reuse eligible published feed rows without resetting provider check time',async()=>{
  const start=Date.now()-20*60*1000;
- const previous=await scan(async url=>url.includes('gamerpower')?Response.json([{id:1,title:'Game',gamerpower_url:'https://www.gamerpower.com/game',status:'Active',type:'Game'}]):new Response('blocked',{status:403}),{now:start});
+ const previous=await scan(async url=>url.includes('gamerpower')?Response.json([{id:1,title:'Game',gamerpower_url:'https://www.gamerpower.com/game',status:'Active',type:'Game'}]):url.includes('actuallyusefuldeals')?Response.json({deals:[]}):new Response('blocked',{status:403}),{now:start});
  const calls=[];
  const next=await scan(async url=>{calls.push(url);return new Response('blocked',{status:403})},{previous,now:start+20*60*1000});
  assert.equal(calls.length,2);
@@ -43,4 +43,14 @@ test('published snapshot fallback is restricted to the existing UnderTag Pages o
  const result=await readPublished(async url=>{visited.push(url);return url.endsWith('/deals.json')?Response.json({currentOffers:snap}):new Response('missing',{status:404})});
  assert.deepEqual(result,snap);
  assert.deepEqual(visited,['https://mattkhering.github.io/UnderTag/live-feeds.json','https://mattkhering.github.io/UnderTag/deals.json']);
+});
+
+test('throttled current feeds retain original retry deadline',async()=>{
+ const now=Date.now();
+ const old=await scan(async()=>new Response('rate limited',{status:429,headers:{'Retry-After':'5400'}}),{now});
+ let calls=0;
+ const next=await scan(async()=>{calls++;return new Response('unexpected',{status:403})},{previous:old,now:now+45*60*1000});
+ assert.equal(calls,0);
+ assert.equal(next.sources[0].checked,now);
+ assert.equal(next.sources[0].error,'HTTP 429 · Retry after 5400s');
 });

@@ -13,6 +13,8 @@ const usd=n=>n==null?'—':(n/100).toLocaleString('en-US',{style:'currency',curr
 const date=t=>t?new Date(t*1000).toLocaleString():'Pending';
 const age=t=>{const m=Math.max(0,Math.floor((Date.now()/1000-t)/60));return m<60?m+'m ago':m<1440?Math.floor(m/60)+'h ago':Math.floor(m/1440)+'d ago'};
 const link=(i,label='Open')=>'<a target="_blank" rel="noopener noreferrer" href="'+esc(i.url)+'">'+label+'</a>';
+let publishedRevision='',lastPublishedFetch=0,pollingPublished=false;
+const revision=r=>r.headers.get('etag')||r.headers.get('last-modified')||'';
 let data, page=location.hash==='#Alerts'?'Alerts':'Feed', lastAlert, request=0;
 let mode='All',radius=50;
 const names={Archive:'Price history',Feed:'Discover deals',Lows:'Record lows',Saved:'Saved deals',Alerts:'Watchlist & alerts',Sources:'Source health',Leads:'Indexed deal leads'};
@@ -47,6 +49,7 @@ async function load(reload=false){
       const payload=await res.json();
       if(id!==request)return;
       const {currentOffers:publishedCurrent,...archivePayload}=payload;
+      if(pages){publishedRevision=revision(res);lastPublishedFetch=Date.now();}
       if(pages)adoptCurrent(publishedCurrent);
       cached=archivePayload;
       if(pages){
@@ -134,7 +137,7 @@ function render(){
   const info=$('#summary');
   if(page==='Leads'){renderIndexed();return}
   if(page==='Sources'){
-    info.textContent='Scheduled scans check eligible feeds. Failed sources retry on the next eligible run. Confirm availability with the retailer.';
+    info.textContent=pages?'24/7 server scans are scheduled every 5 minutes; each provider has its own minimum interval and error backoff. Publish timing can vary. Confirm availability with the retailer.':'Scheduled scans check eligible feeds. Confirm availability with the retailer.';
     const total=data.totals.reduce((n,s)=>n+s.total,0),recent=data.totals.reduce((n,s)=>n+s.recent,0);
     list.innerHTML='<div class="panel group"><div><small>Listings observed</small><b>'+total+'</b></div><div><small>New in 24 hours</small><b>'+recent+'</b></div><div><small>Average head start over Frontpage</small><b>'+(data.lead.n?Math.round(data.lead.seconds/60)+' min · '+data.lead.n+' matches':'Awaiting matches')+'</b></div></div>'+data.sources.map(s=>`<div class="panel"><b>${esc(s.source)}</b> · ${s.state} · Minimum interval ${s.interval/60} min
       <p>${s.count??0} listings · Last successful scan ${date(s.success)}</p>${esc(s.error||'')}
@@ -402,7 +405,21 @@ const lowFilters={
   'Within 10%':i=>i.previousLow&&i.price&&i.price<=i.previousLow*1.1,
   '30 days':i=>i.windows.includes(30),'90 days':i=>i.windows.includes(90),'1 year':i=>i.windows.includes(365)
 };
-load();setInterval(()=>update(),300000);
+load();
+async function pollPublished(){
+  if(document.visibilityState!=='visible'||pollingPublished)return;
+  if(!pages){await update();return;}
+  pollingPublished=true;
+  try{
+    // A small HEAD check notices new deployments without downloading the full archive every minute.
+    if(Date.now()-lastPublishedFetch>=300000){await update();return;}
+    const res=await fetch('./deals.json',{method:'HEAD',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(10000)});
+    const next=revision(res);
+    if(res.ok&&next&&publishedRevision&&next!==publishedRevision)await update();
+  }catch{}finally{pollingPublished=false;}
+}
+setInterval(()=>pollPublished(),pages?60000:300000);
+if(pages)document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void pollPublished();});
 function spark(values){
   const lo=Math.min(...values),hi=Math.max(...values);
   const pts=values.map((v,k)=>[2+68*k/(values.length-1),22-(v-lo)*19/(hi-lo||1)]).join(' ');
