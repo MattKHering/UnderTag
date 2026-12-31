@@ -29,7 +29,7 @@ jobs:
         run: |
           npm ci --ignore-scripts
           node scripts/bundle.mjs --pages
-          node --test scripts/test.mjs scripts/live-feeds.test.mjs
+          node --test scripts/test.mjs scripts/live-feeds.test.mjs scripts/current-offers.test.mjs
           node scripts/scan.mjs --verify
       - name: Scan authorized feeds
         working-directory: cloud

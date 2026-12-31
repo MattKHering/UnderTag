@@ -2,8 +2,9 @@ import {profile,persist,change,dashboard,details} from './profile.js';
 import {game} from './feeds.js';
 import {directory,accessInfo} from './source-directory.js';
 import {validateIndex,providerPosts} from './indexed-leads.js';
+import {currentOffers,matchesCurrent,summarizeCurrent,mergeDiscovery} from './current-offers.js';
 const pages=document.documentElement.hasAttribute('data-pages');
-let cached,indexed,leadQuery='',leadFilter='all';
+let cached,indexed,currentSnapshot,feedLimit=60,leadQuery='',leadFilter='all';
 const $=s=>document.querySelector(s), list=$('#list'), dialog=$('dialog');
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const usd=n=>n==null?'—':(n/100).toLocaleString('en-US',{style:'currency',currency:'USD'});
@@ -21,7 +22,7 @@ window.addEventListener('hashchange',()=>{
   const view=Object.hasOwn(names,name)?name:'Feed';
   if(view===page)return;
   if(dialog.open)dialog.close();
-  page=view;mode='All';offset=0;render();
+  page=view;mode='All';offset=0;feedLimit=60;render();
   const active=$('nav .active');if(active)reveal(active);
 });
 function toast(msg){$('#toast').textContent=msg;setTimeout(()=>$('#toast').textContent='',4200)}
@@ -35,10 +36,11 @@ async function load(reload=false){
       if(id!==request)return;
       cached=payload;
       if(pages){
-        try{
-          const indexResponse=await fetch('./indexed-leads.json',{cache:'no-cache',credentials:'omit',signal:AbortSignal.timeout(5000)});
-          if(indexResponse.ok){const indexData=validateIndex(await indexResponse.json());if(id===request)indexed=indexData}
-        }catch{/* Index failure cannot interrupt the existing deal feed. */}
+        // Auxiliary current-only snapshots are independent of the price-history archive.
+        await Promise.allSettled([
+          fetch('./indexed-leads.json',{cache:'no-cache',credentials:'omit',signal:AbortSignal.timeout(5000)}).then(async r=>{if(r.ok){const next=validateIndex(await r.json());if(id===request)indexed=next}}),
+          fetch('./live-feeds.json',{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(5000)}).then(async r=>{if(r.ok){const next=await r.json();if(id===request)currentSnapshot=next}})
+        ]);
       }
     }
     const p=profile(),next=dashboard(cached,p);
@@ -48,12 +50,11 @@ async function load(reload=false){
     if(alert&&p.notifications)notify(alert.reason+' · '+usd(alert.price)+' · '+alert.title);
 
     if(id!==request)return;
-    if(!data)$('#source').insertAdjacentHTML('beforeend',[...next.sources,{source:"My stores"}].map(s=>'<option>'+esc(s.source)+'</option>').join(''));
     data=next;
     const latest=data.alerts[0];
     if(lastAlert!=null && latest?.id>lastAlert)toast(latest.reason+' · '+latest.title);
     lastAlert=latest?.id||0;
-    $('#health').textContent='● '+data.sources.filter(s=>s.state==='Online').length+' / '+data.sources.length+' sources';
+    refreshSourceHealth();
     if(!document.activeElement.closest('form,#extra') && !dialog.open) render();
   }catch{$('#stamp').textContent='OFFLINE • DISPLAYED DATA MAY BE STALE'}
 }
@@ -73,8 +74,30 @@ function card(i){
     <div class="price">${i.spark?.length>1?spark(i.spark):''}${usd(i.price)}${i.previous?'<small>Prev '+usd(i.previous)+'</small>':i.regular?'<small>List '+usd(i.regular)+'</small>':''}</div>
     <button class="star" aria-label="${i.saved?'Unsave':'Save'}" data-save="${i.id}">${i.saved?'★':'☆'}</button>${link(i)}</div>`;
 }
+function refreshSourceHealth(current=currentOffers(currentSnapshot)){
+  const direct=current.sources;
+  $('#health').textContent='● '+(data.sources.filter(s=>s.state==='Online').length+direct.filter(s=>s.state==='Online').length)+' / '+(data.sources.length+direct.length)+' sources';
+}
+function syncSources(current){
+  const select=$('#source'),previous=select.value;
+  const values=[...new Set([...data.sources.map(s=>s.source),'My stores',...(page==='Feed'?current.sources.map(s=>s.name):[])])];
+  if([...select.options].slice(1).map(o=>o.value).join('\n')!==values.join('\n')){
+    select.replaceChildren(new Option('All sources',''),...values.map(s=>new Option(s,s)));
+    if(values.includes(previous))select.value=previous;
+  }
+}
+function currentCard(i){
+  const kind=i.kind==='coupon'?'Coupon':i.kind==='giveaway'?'Free game':'Product offer';
+  const label=i.kind==='coupon'?'Coupon':i.priceLabel||'See source';
+  return '<article class="row current-card"><div class="thumb" aria-hidden="true">'+esc(i.source[0])+'</div><div class="grow"><div class="meta">'+esc(i.source)+(i.merchant?' · '+esc(i.merchant):'')+'</div><div class="title">'+esc(i.title)+'</div><span class="badge">'+kind+'</span> <small>Current-only · no price history</small>'+
+    (i.code?'<p><b>Code: '+esc(i.code)+'</b></p>':'')+(i.terms?'<p>'+esc(i.terms)+'</p>':'')+(i.discount?'<p>'+esc(i.discount)+'</p>':'')+(i.checked?'<p>Provider date: '+esc(i.checked)+'</p>':'')+
+    (i.expiryText||i.expiry?'<p>Expiry: '+esc(i.expiryText||i.expiry)+'</p>':i.kind==='coupon'?'<p>Expiry not listed</p>':'')+
+    (i.evidence?'<p>'+esc(i.evidenceType==='merchant'?'Merchant evidence':'Public listing evidence')+' · <a class="feed-evidence" href="'+esc(i.evidence)+'" target="_blank" rel="noopener noreferrer">Source</a></p>':'')+
+    '</div><div class="price">'+esc(label)+(i.reference?'<small>Provider reference '+esc(i.reference)+'</small>':'')+(i.worth?'<small>Listed value '+esc(i.worth)+'</small>':'')+'</div>'+link(i,'View offer')+'</article>';
+}
 function render(){
   if(!data)return;
+  const current=currentOffers(currentSnapshot);syncSources(current);refreshSourceHealth(current);
   document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
   $('#heading').textContent=names[page];
   $('#stamp').textContent='LAST SCAN  /  '+date(Math.max(0,...data.sources.map(s=>s.checked||0)))+(data.sources.some(s=>s.state==='Online')?'':' · STALE — CHECK SOURCES');
@@ -85,7 +108,7 @@ function render(){
   list.classList.toggle('grid',browse&&layout==='grid');
   $('#sort').hidden=$('#max').hidden=page==='Archive';
   $('#filters').classList.toggle('archive',page==='Archive');
-  controls();
+  controls(current);
   if(page==='Archive'){clearTimeout(archiveTimer);archiveTimer=setTimeout(loadArchive,180);return}
   archiveRequest++;
   const info=$('#summary');
@@ -97,6 +120,7 @@ function render(){
       <p>${s.count??0} listings · Last successful scan ${date(s.success)}</p>${esc(s.error||'')}
       ${s.source==='Store reports'?'<p>Optional authorized price feed. Set STORE_FEED_URL to enable.</p>':s.source==='Woot'?'<p>First page only. Set WOOT_API_KEY on the server to enable.</p>':''}</div>`).join('');
 
+    if(pages) list.insertAdjacentHTML('beforeend','<h2>Direct current feeds</h2><p>These offers are shown in Discover but not used for all-time-low records.</p>'+current.sources.map(s=>'<div class="panel"><b>'+esc(s.name)+'</b> · '+esc(s.state)+'<p>'+s.count+' current offers · Last check '+date(s.checked/1000)+'</p>'+esc(s.error||'')+(s.home?' '+link({url:s.home},'Provider'):'')+'</div>').join('')+'<div class="panel"><a href="./live.html">Full direct-feed details and live Fazy search</a></div>');
     const healthByName=new Map(data.sources.map(s=>[s.source,s]));
     const directoryHtml=directory.map(([category,entries],idx)=>'<details class="panel" '+(idx===0?'open':'')+'><summary><b>'+esc(category)+' ('+entries.length+')</b></summary>'+entries.map(([name,url,note])=>{
       const api=healthByName.get(name+' API'),health=api||healthByName.get(name),status=api?'API · '+api.state:health?health.state:'API approval needed';
@@ -130,7 +154,15 @@ function render(){
   const dir=$('#sort').selectedIndex;
   if(dir>=3)items.sort((a,b)=>b[['score','drop','discount','relevance','savings'][dir-3]]-a[['score','drop','discount','relevance','savings'][dir-3]]);
   else if(dir) items.sort((a,b)=>a.price==null?1:b.price==null?-1:(a.price-b.price)*(dir===1?1:-1));
-  info.textContent=(stale&&page==='Feed'?'Last known listings · availability unverified · ':'')+items.length+' listings · Select a title for price history. Confirm price and availability at the store.';
+  if(page==='Feed'){
+    const extra=current.rows.filter(i=>matchesCurrent(i,{mode,query:q,source:src,max,condition:$('#condition').value,score:$('#score').value,off:$('#off').value,saving:$('#saving').value}));
+    const combined=mergeDiscovery(items,extra,dir),counts=summarizeCurrent(extra);
+    info.textContent=combined.length.toLocaleString()+' matching offers · '+items.length.toLocaleString()+' tracked listings · '+counts.deals.toLocaleString()+' current product offers · '+counts.giveaways.toLocaleString()+' free games · '+counts.coupons.toLocaleString()+' coupons. '+(dir>=3&&extra.length?'Current-only offers have no historical score and appear after tracked listings. ':'')+(stale?'Tracked prices may be stale. ':'')+'Confirm prices and terms at the source.';
+    list.innerHTML=combined.slice(0,feedLimit).map(({kind,i})=>kind==='native'?card(i):currentCard(i)).join('')||'<div class="panel">No matching offers. Check your filters or source health.</div>';
+    if(combined.length>feedLimit) list.insertAdjacentHTML('beforeend','<div class="panel group"><span>Showing '+Math.min(feedLimit,combined.length).toLocaleString()+' of '+combined.length.toLocaleString()+'</span><button data-feed-more="1">Show 60 more</button></div>');
+    return;
+  }
+  info.textContent=items.length+' listings · Select a title for price history. Confirm price and availability at the store.';
   list.innerHTML=items.map(card).join('')||'<div class="panel">'+(page==='Lows'?'A first price sets the baseline. A later drop or return to a previous low will appear here.':page==='Saved'?'Star a listing to keep it here.':mode==='Local'?'No recent reports within range. Add a store observation above or connect a store feed.':mode==='Radar'?'No qualifying anomalies. UnderTag needs previous prices or competing offers.':'No matching listings. Check filters or source health.')+'</div>';
 }
 function chart(points){
@@ -157,7 +189,8 @@ async function detail(i){
 }
 document.addEventListener('click',e=>{
   const d=e.target.dataset;
-  if(d.page){offset=0;page=d.page;mode="All";location.hash=page;render();if(e.target.closest('nav'))reveal(e.target)}
+  if(d.page){offset=0;feedLimit=60;page=d.page;mode="All";location.hash=page;render();if(e.target.closest('nav'))reveal(e.target)}
+  if(d.feedMore){feedLimit+=60;render()}
   if(d.save)post('/save',{id:d.save,saved:!findItem(d.save).saved});
   if(d.remove)post('/remove',{id:d.remove});
   if(d.cancel)post('/target',{id:d.cancel,remove:true});
@@ -167,13 +200,13 @@ document.addEventListener('click',e=>{
 });
 list.addEventListener('error',e=>{if(e.target.tagName==='IMG')e.target.parentNode.textContent=e.target.closest('.row').querySelector('.meta').textContent[0]},true);
 $('#close').onclick=()=>dialog.close();
-$('#filters').oninput=()=>{offset=0;archiveRequest++;render()};
-$('#advanced').oninput=render;
-$('#reset').onclick=()=>{for(const e of document.querySelectorAll('#filters input,#filters select,#more input,#more select')){if(e.tagName==='SELECT')e.selectedIndex=0;else e.value=''}render()};
+$('#filters').oninput=()=>{offset=0;feedLimit=60;archiveRequest++;render()};
+$('#advanced').oninput=()=>{feedLimit=60;render()};
+$('#reset').onclick=()=>{for(const e of document.querySelectorAll('#filters input,#filters select,#more input,#more select')){if(e.tagName==='SELECT')e.selectedIndex=0;else e.value=''}feedLimit=60;render()};
 $('#view').onclick=()=>{layout=layout==='grid'?'list':'grid';localStorage.setItem('layout',layout);render()};
 
 const modes={
-  All:i=>true,'Price drops':i=>i.drop>0,'Unusual discounts':i=>i.rare,'Local leads':i=>/in.store|ymmv|local pickup|store pickup/i.test(i.title),Fresh:i=>Date.now()/1000-i.published<3600,Coupons:i=>i.coupon||/promo code|coupon|rebate/i.test(i.title),Direct:i=>['Woot','Meh'].includes(i.source),Radar:i=>i.anomaly,
+  All:i=>true,'Current offers':i=>false,Coupons:i=>i.coupon||/promo code|coupon|rebate/i.test(i.title),'Price drops':i=>i.drop>0,'Unusual discounts':i=>i.rare,'Local leads':i=>/in.store|ymmv|local pickup|store pickup/i.test(i.title),Fresh:i=>Date.now()/1000-i.published<3600,Direct:i=>['Woot','Meh'].includes(i.source),Radar:i=>i.anomaly,
   'Near lows':i=>i.status==='Near low', 'Open box':i=>/open.box|refurb|renewed/i.test(i.condition+' '+i.title),
   Local:i=>i.location&&(radius===99999||i.miles!=null&&i.miles<=radius),
   Clearance:i=>i.clearance||/clearance|liquidation/i.test(i.title),
@@ -215,15 +248,15 @@ function renderIndexed(){
   draw();
 }
 
-function controls(){
-  const home=page==='Feed',live=data.items.filter(i=>i.live&&!i.duplicate);
-  $('#tools').innerHTML=home?`<div class="group"><span>${live.length} active listings</span><span>${live.filter(i=>i.status==='New low').length} new lows</span><span>${live.filter(i=>i.anomaly).length} possible errors</span><button id="scan">Refresh</button></div>`:'';
+function controls(current){
+  const home=page==='Feed',live=data.items.filter(i=>i.live&&!i.duplicate&&i.action!=='hidden'),counts=summarizeCurrent(current.rows);
+  $('#tools').innerHTML=home?`<div class="group"><span><b>${(live.length+counts.total).toLocaleString()} active offers</b></span><span>${live.length.toLocaleString()} tracked listings · ${(counts.deals+counts.giveaways).toLocaleString()} current deals &amp; free games · ${counts.coupons.toLocaleString()} coupons${pages&&!current.sources.length?' · Direct snapshot unavailable':''}</span><span>${live.filter(i=>i.status==='New low').length} new lows · ${live.filter(i=>i.anomaly).length} possible errors</span><button id="scan">Refresh</button></div>`:'';
   const tabs=$('#tabs'), field=home?'mode':page==='Lows'?'low':'';
   // Only replace buttons when switching pages. Refreshes must keep focus and scroll position.
   if(tabs.dataset.field!==field){
     tabs.dataset.field=field;
     tabs.replaceChildren();
-    for(const label of Object.keys(home?modes:field?lowFilters:{})){
+    for(const label of Object.keys(home?modes:field?lowFilters:{}).filter(label=>pages||label!=='Current offers')){
       const button=document.createElement('button');
       button.dataset[field]=label;
       button.textContent=label;
@@ -315,7 +348,7 @@ async function update(clicked=false){
 }
 
 document.addEventListener('click',e=>{
-  if(e.target.dataset.mode){mode=e.target.dataset.mode;render()}
+  if(e.target.dataset.mode){mode=e.target.dataset.mode;feedLimit=60;render()}
   if(e.target.id==='scan')update(true);
   if(['subscribe','unsubscribe'].includes(e.target.id))push(e.target.id==='subscribe');
   if(['quiet','records','returns','radar'].includes(e.target.id))post('/settings',Object.fromEntries(['quiet','records','returns','radar'].map(k=>[k,$('#'+k).checked])));
