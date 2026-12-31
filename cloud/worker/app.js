@@ -1,8 +1,9 @@
 import {profile,persist,change,dashboard,details} from './profile.js';
 import {game} from './feeds.js';
 import {directory,accessInfo} from './source-directory.js';
+import {validateIndex,providerPosts} from './indexed-leads.js';
 const pages=document.documentElement.hasAttribute('data-pages');
-let cached;
+let cached,indexed,leadQuery='',leadFilter='all';
 const $=s=>document.querySelector(s), list=$('#list'), dialog=$('dialog');
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const usd=n=>n==null?'—':(n/100).toLocaleString('en-US',{style:'currency',currency:'USD'});
@@ -11,7 +12,7 @@ const age=t=>{const m=Math.max(0,Math.floor((Date.now()/1000-t)/60));return m<60
 const link=(i,label='Open')=>'<a target="_blank" rel="noopener noreferrer" href="'+esc(i.url)+'">'+label+'</a>';
 let data, page=location.hash==='#Alerts'?'Alerts':'Feed', lastAlert, request=0;
 let mode='All',radius=50;
-const names={Archive:'Price history',Feed:'Discover deals',Lows:'Record lows',Saved:'Saved deals',Alerts:'Watchlist & alerts',Sources:'Source health'};
+const names={Archive:'Price history',Feed:'Discover deals',Lows:'Record lows',Saved:'Saved deals',Alerts:'Watchlist & alerts',Sources:'Source health',Leads:'Indexed deal leads'};
 if(Object.hasOwn(names,location.hash.slice(1)))page=location.hash.slice(1);
 let archived=[],offset=0,archiveRequest=0,archiveTimer,layout=localStorage.getItem('layout')||'list',lowMode='Records';
 const findItem=id=>data.items.find(i=>i.id===id)||archived.find(i=>i.id===id);
@@ -33,6 +34,12 @@ async function load(reload=false){
       const payload=await res.json();
       if(id!==request)return;
       cached=payload;
+      if(pages){
+        try{
+          const indexResponse=await fetch('./indexed-leads.json',{cache:'no-cache',credentials:'omit',signal:AbortSignal.timeout(5000)});
+          if(indexResponse.ok){const indexData=validateIndex(await indexResponse.json());if(id===request)indexed=indexData}
+        }catch{/* Index failure cannot interrupt the existing deal feed. */}
+      }
     }
     const p=profile(),next=dashboard(cached,p);
     try{persist(p)}catch{toast('Browser storage unavailable')}
@@ -71,7 +78,7 @@ function render(){
   document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
   $('#heading').textContent=names[page];
   $('#stamp').textContent='LAST SCAN  /  '+date(Math.max(0,...data.sources.map(s=>s.checked||0)))+(data.sources.some(s=>s.state==='Online')?'':' · STALE — CHECK SOURCES');
-  $('#filters').style.display=['Alerts','Sources'].includes(page)?'none':'';
+  $('#filters').style.display=['Alerts','Sources','Leads'].includes(page)?'none':'';
   const browse=['Feed','Saved','Lows'].includes(page);
   $('#more').hidden=!browse;
   $('#view').textContent=layout==='grid'?'List view':'Grid view';
@@ -82,6 +89,7 @@ function render(){
   if(page==='Archive'){clearTimeout(archiveTimer);archiveTimer=setTimeout(loadArchive,180);return}
   archiveRequest++;
   const info=$('#summary');
+  if(page==='Leads'){renderIndexed();return}
   if(page==='Sources'){
     info.textContent='Scheduled scans check eligible feeds. Failed sources retry on the next eligible run. Confirm availability with the retailer.';
     const total=data.totals.reduce((n,s)=>n+s.total,0),recent=data.totals.reduce((n,s)=>n+s.recent,0);
@@ -95,7 +103,7 @@ function render(){
       const access=accessInfo[name];
       return '<div class="group" style="padding:.55rem 0;justify-content:space-between"><div><b>'+esc(name)+'</b><small> · '+esc(status)+'</small>'+(note?'<p>'+esc(note)+'</p>':'')+(access?'<small>'+esc(access[1])+'</small>':'')+'</div><div class="group">'+link({url},'Visit site')+(access?' '+link({url:access[0]},'Access info'):'')+'</div>'+'</div>';
     }).join('')+'</details>').join('');
-    list.insertAdjacentHTML('beforeend','<h2>Source directory</h2><p>All requested sites. API approval needed means no authorized feed is configured. Access info links to published developer or partner programs where available. API keys are configured by the operator, never in this page.</p>'+directoryHtml);
+    list.insertAdjacentHTML('beforeend','<div class="panel group"><div><b>Public index coverage</b><p>Separately discover publicly indexed pages for the full directory.</p></div><button data-page="Leads">View indexed leads</button></div><h2>Source directory</h2><p>All requested sites. API approval needed means no authorized feed is configured. Access info links to published developer or partner programs where available. API keys are configured by the operator, never in this page.</p>'+directoryHtml);
     return;
   }
   if(page==='Alerts'){
@@ -177,6 +185,36 @@ function reveal(button){
   if(rect.left<area.left)parent.scrollLeft+=rect.left-area.left-8;
   else if(rect.right>area.right)parent.scrollLeft+=rect.right-area.right+8;
 }
+
+function renderIndexed(){
+  $('#stamp').textContent='WEB INDEX / '+date(indexed?.updated);
+  const all=directory.flatMap(([category,sites])=>sites.map(([name,url])=>{
+    const index=indexed?.sources.get(name),health=data.sources.find(s=>s.source===name+' API')||data.sources.find(s=>s.source===name);
+    return {category,name,url,index,health,...providerPosts(name,data.items)};
+  }));
+  const found=all.filter(x=>x.index?.links.length).length,checked=all.filter(x=>x.index).length;
+  $('#tools').innerHTML='<div class="group"><span>'+checked+' / '+all.length+' index checks</span><span>'+found+' providers with links</span><button id="scan">Refresh</button></div>';
+  $('#summary').textContent='Indexed links are navigation leads, not verified stock or prices. Direct and community observations below are labeled separately. Open a source to verify.';
+  $('#extra').innerHTML='<div class="group"><input type="search" id="lead-search" aria-label="Search indexed providers" placeholder="Search sites or lead pages" value="'+esc(leadQuery)+'"><select id="lead-filter" aria-label="Filter indexed providers"><option value="all">All providers</option><option value="found">Indexed links</option><option value="online">Direct feed online</option><option value="related">Community matches</option><option value="missing">No index links</option></select></div>';
+  $('#lead-filter').value=leadFilter;
+  const draw=()=>{
+    const q=leadQuery.trim().toLowerCase();
+    const rows=all.filter(x=>(!q||[x.name,x.category,...(x.index?.links||[]).map(l=>l.label)].join(' ').toLowerCase().includes(q))&&
+      (leadFilter==='all'||leadFilter==='found'&&x.index?.links.length||leadFilter==='online'&&x.health?.state==='Online'||leadFilter==='related'&&x.related.length||leadFilter==='missing'&&!x.index?.links.length));
+    const posts=(items,label)=>items.length?'<details><summary>'+esc(label)+' · '+items.length+'</summary>'+items.slice(0,5).map(i=>'<p><button class="title" data-detail="'+esc(i.id)+'">'+esc(i.title)+'</button> · '+usd(i.price)+' · '+esc(i.source)+'</p>').join('')+(items.length>5?'<small>Showing the five most recent observations. Use Discover to search for more.</small>':'')+'</details>':'';
+    list.innerHTML=rows.map(x=>{
+      const state=x.index?.state==='found'?x.index.links.length+' indexed links':x.index?.state==='blocked'?'Index access blocked':x.index?.state==='no-results'?'No useful index results':x.index?.state==='unavailable'?'Index query unavailable':'Index not checked';
+      const direct=x.health?'Direct feed: '+x.health.state:'Direct API not configured';
+      const ageLabel=x.index?.checked?' · Checked '+date(x.index.checked):'';
+      const links=(x.index?.links||[]).map(l=>'<p>'+link(l,esc(l.label))+'</p>').join('');
+      return '<div class="panel"><div class="group"><div><b>'+esc(x.name)+'</b><small>'+esc(x.category)+'</small><small>'+esc(direct)+' · '+esc(state+ageLabel)+'</small></div>'+link({url:x.url},'Visit site')+'</div>'+links+posts(x.direct,'Direct feed observations')+posts(x.related,'Related community posts (not direct)')+'</div>';
+    }).join('')||'<div class="panel">No matching providers.</div>';
+  };
+  $('#lead-search').oninput=e=>{leadQuery=e.target.value;draw()};
+  $('#lead-filter').onchange=e=>{leadFilter=e.target.value;draw()};
+  draw();
+}
+
 function controls(){
   const home=page==='Feed',live=data.items.filter(i=>i.live&&!i.duplicate);
   $('#tools').innerHTML=home?`<div class="group"><span>${live.length} active listings</span><span>${live.filter(i=>i.status==='New low').length} new lows</span><span>${live.filter(i=>i.anomaly).length} possible errors</span><button id="scan">Refresh</button></div>`:'';

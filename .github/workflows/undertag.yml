@@ -46,7 +46,7 @@ jobs:
             git push origin HEAD:main
           fi
           mkdir public
-          cp index.html deals.json dashboard.js sw.js public/
+          cp index.html deals.json indexed-leads.json dashboard.js sw.js public/
           mkdir -p public/cloud/worker
           cp cloud/worker/style.css public/cloud/worker/
       - uses: actions/upload-pages-artifact@v3

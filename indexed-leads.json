@@ -1,0 +1,633 @@
+{
+  "version": 1,
+  "updated": 1798685446,
+  "sources": [
+    {
+      "name": "Hidden Clearances",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://www.hiddenclearances.com/deals",
+          "label": "All public deals"
+        },
+        {
+          "url": "https://www.hiddenclearances.com/guides/clearance-deals-this-week",
+          "label": "Weekly clearance guide"
+        }
+      ]
+    },
+    {
+      "name": "BrickSeek",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://brickseek.com/",
+          "label": "BrickSeek deal finder"
+        },
+        {
+          "url": "https://webflow.brickseek.com/blog/todays-deals",
+          "label": "Today's deal guide"
+        }
+      ]
+    },
+    {
+      "name": "RebelSavings",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://www.rebelsavings.com/home-depot/p/masonite-36-in-x-84-in-3-lite-frosted-glass-white-finished-composite-sliding-barn-door-with-hardware-kit-92276/321813655",
+          "label": "Barn door clearance report"
+        },
+        {
+          "url": "https://www.rebelsavings.com/home-depot/p/makita-3-amp-corded-5-in-random-orbit-sander-with-controlled-pad-speed-and-dust-bag-bo5030k/202265679",
+          "label": "Orbital sander clearance report"
+        },
+        {
+          "url": "https://www.rebelsavings.com/home-depot/p/milwaukee-m18-18-volt-5-0-ah-lithium-ion-xc-extended-capacity-battery-pack-48-11-1850/205620421",
+          "label": "M18 battery clearance report"
+        }
+      ]
+    },
+    {
+      "name": "Scavenger AI",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://scavenger.ai/deals",
+          "label": "Penny deal finder"
+        }
+      ]
+    },
+    {
+      "name": "PennyCentral",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://www.pennycentral.com/clearance",
+          "label": "Home Depot clearance finder"
+        },
+        {
+          "url": "https://www.pennycentral.com/penny-list",
+          "label": "Penny list"
+        }
+      ]
+    },
+    {
+      "name": "Depot Penny",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://depotpenny.com/PennyDeals",
+          "label": "Penny deals"
+        },
+        {
+          "url": "https://depotpenny.com/BigHuntDeals",
+          "label": "Big Hunt deals"
+        }
+      ]
+    },
+    {
+      "name": "Endless",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://endless.page/deals",
+          "label": "Clearance overview"
+        },
+        {
+          "url": "https://endless.page/deals/best-buy/",
+          "label": "Best Buy clearance"
+        },
+        {
+          "url": "https://endless.page/deals/home-depot/discounts/50-plus/",
+          "label": "Home Depot clearance"
+        }
+      ]
+    },
+    {
+      "name": "TrackDeals",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://trackdeals.app/",
+          "label": "Clearance tracker"
+        }
+      ]
+    },
+    {
+      "name": "Costco97",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://costco97.com/locations/united-states/michigan/",
+          "label": "Michigan location directory"
+        }
+      ]
+    },
+    {
+      "name": "Deal Soldier",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://dealsoldier.com/",
+          "label": "Deal finder"
+        },
+        {
+          "url": "https://dealsoldier.com/walmart-hidden-clearance",
+          "label": "Walmart clearance guide"
+        },
+        {
+          "url": "https://dealsoldier.com/home-depot-clearance",
+          "label": "Home Depot clearance guide"
+        }
+      ]
+    },
+    {
+      "name": "Woot",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://www.woot.com/category/sellout/all",
+          "label": "Sellout catalog"
+        },
+        {
+          "url": "https://www.woot.com/alldeals",
+          "label": "All deals"
+        }
+      ]
+    },
+    {
+      "name": "Meh",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://meh.com/forum/topics/todays-deal",
+          "label": "Daily deal discussion"
+        }
+      ]
+    },
+    {
+      "name": "Tanga",
+      "checked": 1798685446,
+      "state": "blocked",
+      "links": []
+    },
+    {
+      "name": "DailySteals",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://dailysteals.com/categories/featured-collections.html",
+          "label": "Featured collections"
+        },
+        {
+          "url": "https://dailysteals.com/products/pheanoo-2-1-ch-soundbar-with-subwoofer.html",
+          "label": "Soundbar listing"
+        },
+        {
+          "url": "https://dailysteals.com/products/hp-22-fhd-all-in-one-pc.html",
+          "label": "All-in-one desktop listing"
+        }
+      ]
+    },
+    {
+      "name": "UntilGone",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://untilgone.com/daily-deals/",
+          "label": "Daily deals"
+        },
+        {
+          "url": "https://untilgone.com/more-daily-deals/",
+          "label": "More daily deals"
+        }
+      ]
+    },
+    {
+      "name": "MorningSave",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://morningsave.com/events/final-few-deals-5",
+          "label": "Final items event"
+        },
+        {
+          "url": "https://morningsave.com/events/clearance-event-1",
+          "label": "Warehouse clearance"
+        },
+        {
+          "url": "https://morningsave.com/events/clearance-sale",
+          "label": "Clearance event"
+        }
+      ]
+    },
+    {
+      "name": "SideDeal",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://sidedeal.com/market/clearance",
+          "label": "Clearance market"
+        }
+      ]
+    },
+    {
+      "name": "Casemates",
+      "checked": 1798685446,
+      "state": "no-results",
+      "links": []
+    },
+    {
+      "name": "The Grommet",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://go.thegrommet.com/tariff-sale/",
+          "label": "Featured sale"
+        },
+        {
+          "url": "https://go.thegrommet.com/gifts2/",
+          "label": "Gift offers"
+        }
+      ]
+    },
+    {
+      "name": "Newegg Shell Shocker",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://www.newegg.com/Shell-Shocker/EventSaleStore/ID-10381?cm_sp=EventStore-categorydeal-_-shellshocker",
+          "label": "Shell Shocker sale page"
+        }
+      ]
+    },
+    {
+      "name": "6pm",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://www.6pm.com/p/mens-converse-sport-casual-sneaker/product/10002917",
+          "label": "Converse sneaker listing"
+        },
+        {
+          "url": "https://www.6pm.com/p/womens-stuart-weitzman-poppy-loafers/product/9994720",
+          "label": "Loafer listing"
+        }
+      ]
+    },
+    {
+      "name": "Sierra",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://www.sierra.com/clearance~1/124/?overrideSort=Newest",
+          "label": "Newest clearance"
+        },
+        {
+          "url": "https://www.sierra.com/all/clearance~1/101/?overrideSort=LowestPrice",
+          "label": "Clearance by price"
+        }
+      ]
+    },
+    {
+      "name": "Amazon Outlet",
+      "checked": 1798685446,
+      "state": "blocked",
+      "links": []
+    },
+    {
+      "name": "Amazon Resale",
+      "checked": 1798685446,
+      "state": "blocked",
+      "links": []
+    },
+    {
+      "name": "Best Buy Outlet",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://www.bestbuy.com/site/electronics/outlet-refurbished-clearance/pcmcat142300050026.c",
+          "label": "Best Buy Outlet"
+        },
+        {
+          "url": "https://www.bestbuy.com/site/searchpage.jsp?browsedCategory=pcmcat748300666044&id=pcat17071&st=pcmcat748300666044_categoryid%24cat00000",
+          "label": "Clearance electronics"
+        }
+      ]
+    },
+    {
+      "name": "Dell Outlet",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://www.dell.com/en-us/shop/lp/outlet",
+          "label": "Dell Outlet"
+        },
+        {
+          "url": "https://www.dell.com/en-us/dfh/lp/outlet",
+          "label": "Home and home office outlet"
+        }
+      ]
+    },
+    {
+      "name": "Slickdeals",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://slickdeals.net/f/20600850-year-end-sales-megathread-2026-wayfair-target-old-navy-j-crew-nike-best-buy-more?src=rcm_popular_deals",
+          "label": "Year-end deals thread"
+        }
+      ]
+    },
+    {
+      "name": "DealNews",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://www.dealnews.com/t3/Store-Sales-and-Events/",
+          "label": "Store sales"
+        },
+        {
+          "url": "https://www.dealnews.com/c142/Electronics/",
+          "label": "Electronics deals"
+        },
+        {
+          "url": "https://www.dealnews.com/c862/Home-Garden/Home-Improvement/t3/Store-Sales-and-Events/",
+          "label": "Home improvement sales"
+        }
+      ]
+    },
+    {
+      "name": "Ben's Bargains",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://bensbargains.com/hot/",
+          "label": "Hot deals"
+        },
+        {
+          "url": "https://bensbargains.com/c/electronics-tech/new/",
+          "label": "Electronics deals"
+        },
+        {
+          "url": "https://bensbargains.com/new/",
+          "label": "Latest deals"
+        }
+      ]
+    },
+    {
+      "name": "TechBargains",
+      "checked": 1798685446,
+      "state": "no-results",
+      "links": []
+    },
+    {
+      "name": "Brad's Deals",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://www.bradsdeals.com/shop/feeds/clearance-deals-available-today",
+          "label": "Clearance feed page"
+        },
+        {
+          "url": "https://www.bradsdeals.com/shop/feeds/trending-deals",
+          "label": "Trending deals"
+        },
+        {
+          "url": "https://www.bradsdeals.com/shop/feeds/new-deals",
+          "label": "New deals"
+        }
+      ]
+    },
+    {
+      "name": "DealCatcher",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://www.dealcatcher.com/coupons/banana-republic-factory-store",
+          "label": "Banana Republic coupons"
+        },
+        {
+          "url": "https://www.dealcatcher.com/coupons/old-navy?offer=403533",
+          "label": "Old Navy coupons"
+        },
+        {
+          "url": "https://www.dealcatcher.com/coupons/gap-outlet",
+          "label": "Gap Factory coupons"
+        }
+      ]
+    },
+    {
+      "name": "DealsPlus",
+      "checked": 1798685446,
+      "state": "no-results",
+      "links": []
+    },
+    {
+      "name": "Clark Deals",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://clarkdeals.com/home-kitchen/alrocket-1500w-space-heater-with-remote/",
+          "label": "Space heater post"
+        },
+        {
+          "url": "https://clarkdeals.com/home-kitchen/pinmoco-corduroy-round-storage-ottoman-set/",
+          "label": "Storage ottoman post"
+        },
+        {
+          "url": "https://clarkdeals.com/appliances/refrigeration-appliances/",
+          "label": "Appliance sale post"
+        }
+      ]
+    },
+    {
+      "name": "Krazy Coupon Lady",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://thekrazycouponlady.com/deals/clearance",
+          "label": "Clearance deals"
+        },
+        {
+          "url": "https://thekrazycouponlady.com/tips/money/holiday-clearance-schedules",
+          "label": "Clearance schedule guide"
+        }
+      ]
+    },
+    {
+      "name": "Hip2Save",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://hip2save.com/deals/",
+          "label": "Deals page"
+        },
+        {
+          "url": "https://hip2save.com/sales-deals/",
+          "label": "Sale pages"
+        }
+      ]
+    },
+    {
+      "name": "Milled",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://milled.com/tillys.com/clearance-sale-extra-30-70-off-P88x6SjdR8CLGwKd",
+          "label": "Tilly's promotions"
+        },
+        {
+          "url": "https://milled.com/the-wasserstrom-company/sales-starts-now-up-to-75-off-clearance-RWedEMP8tYO33sya",
+          "label": "Wasserstrom sale email"
+        },
+        {
+          "url": "https://milled.com/kohls/close-the-year-with-up-to-70-off-new-clearance-markdowns-serTIpFK_lK6jH8T",
+          "label": "Kohl's sale email"
+        }
+      ]
+    },
+    {
+      "name": "888 Lots",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://888lots.com/local-pickup?brand=jansport",
+          "label": "Local pickup inventory"
+        }
+      ]
+    },
+    {
+      "name": "Liquidation.com",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://www.liquidation.com/auction/search?_per_page=48&ascending=1&flag=new&searchparam_dimension=1005&searchparam_dimension=1056&sort=current_bid",
+          "label": "Toys and games auctions"
+        }
+      ]
+    },
+    {
+      "name": "B-Stock",
+      "checked": 1798685446,
+      "state": "no-results",
+      "links": []
+    },
+    {
+      "name": "Direct Liquidation",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://www.directliquidation.com/p/946666-flash-sale-1-box-81-pcs-tablet-accessories-new-tactus-lenovo/946666",
+          "label": "Tablet accessory liquidation lot"
+        }
+      ]
+    },
+    {
+      "name": "Quicklotz",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://quicklotz.com/general-merchandise",
+          "label": "General merchandise inventory"
+        },
+        {
+          "url": "https://quicklotz.com/",
+          "label": "Wholesale lots"
+        }
+      ]
+    },
+    {
+      "name": "Quickbidz",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://www.quickbidz.com/clt",
+          "label": "QuickBidz marketplace notice"
+        }
+      ]
+    },
+    {
+      "name": "Buylotz",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://buylotz.com/reverse",
+          "label": "Price-drop listings"
+        },
+        {
+          "url": "https://buylotz.com/auctions",
+          "label": "Flash auctions"
+        }
+      ]
+    },
+    {
+      "name": "Via Trading",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://www.viatrading.com/products",
+          "label": "Wholesale products"
+        },
+        {
+          "url": "https://www.viatrading.com/how-it-works/product-types-and-lot-sizes",
+          "label": "Lot types and sizes"
+        }
+      ]
+    },
+    {
+      "name": "BlueLots",
+      "checked": 1798685446,
+      "state": "found",
+      "links": [
+        {
+          "url": "https://bluelots.com/liquidation/women-s-warm-pajamas-lounge-ponchos/LTF46AJ6FK",
+          "label": "Apparel liquidation lot"
+        },
+        {
+          "url": "https://bluelots.com/liquidation/men-s-and-women-s-christmas-apparel-and-ugly-christmas-sweaters/LTJKR67LJP",
+          "label": "Seasonal apparel liquidation lot"
+        }
+      ]
+    }
+  ]
+}

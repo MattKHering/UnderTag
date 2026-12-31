@@ -212,3 +212,32 @@ test('failed provider keeps the previous scan without exposing its request detai
    assert.equal(r.state,'Retrying');
  }finally{globalThis.fetch=originalFetch}
 });
+
+import {readFileSync} from 'node:fs';
+import {validateIndex,providerPosts} from '../worker/indexed-leads.js';
+test('public web index covers exactly the directory, with no duplicate names or unsafe URLs',()=>{
+ const raw=JSON.parse(readFileSync(new URL('../../indexed-leads.json',import.meta.url),'utf8'));
+ const index=validateIndex(raw);
+ assert.equal(index.sources.size,46);
+ assert.ok(index.sources.get('Hidden Clearances').links.length);
+ const changed=structuredClone(raw);
+ const first=changed.sources.find(s=>s.links.length);
+ first.links[0].url='https://other-domain.example/deal';
+ assert.throws(()=>validateIndex(changed));
+ first.links[0].url='javascript:alert(1)';
+ assert.throws(()=>validateIndex(changed));
+ first.links[0].url='https://www.hiddenclearances.com/deal?access_token=SECRET';
+ assert.throws(()=>validateIndex(changed));
+});
+test('related community matches never count as direct merchant scan or match outlet variants loosely',()=>{
+ const items=[
+  {id:'direct',source:'Best Buy Outlet API',title:'Laptop',live:true},
+  {id:'matched',source:'Slickdeals',title:'Open box laptop at Best Buy',live:true,price:39900},
+  {id:'notoutlet',source:'Slickdeals',title:'Laptop at Best Buy',live:true},
+  {id:'expired',source:'Best Buy Outlet API',title:'Laptop',live:false},
+  {id:'wrong',source:'Slickdeals',title:'Best buy for a laptop',live:true}
+ ];
+ const p=providerPosts('Best Buy Outlet',items);
+ assert.deepEqual(p.direct.map(i=>i.id),['direct']);
+ assert.deepEqual(p.related.map(i=>i.id),['matched']);
+});
