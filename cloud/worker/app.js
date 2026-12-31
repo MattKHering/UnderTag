@@ -4,6 +4,7 @@ import {directory,accessInfo} from './source-directory.js';
 import {validateIndex,providerPosts} from './indexed-leads.js';
 import {currentOffers,matchesCurrent,summarizeCurrent,mergeDiscovery} from './current-offers.js';
 import {readLiveProviders,needDirectFallback,liveProviders} from './live-api.js';
+import {freeGiveaway,recentDropSections} from './discovery-categories.js';
 const pages=document.documentElement.hasAttribute('data-pages');
 let cached,indexed,currentSnapshot=globalThis.__undertagCurrentSnapshot,feedLimit=60,leadQuery='',leadFilter='all',directAttempt=0,directLoading=false;
 const $=s=>document.querySelector(s), list=$('#list'), dialog=$('dialog');
@@ -79,13 +80,14 @@ async function post(path,body){
     document.activeElement.blur();await load();return true;
   }catch{toast('Could not save. Check the values and connection.')}
 }
-function card(i){
+function dropBadge(change){return change?.type?'<span class="badge">'+Math.round(change.percent*10)/10+'% '+(change.type==='observed'?'observed drop':'below reported reference')+' · '+usd(change.saved)+' less · '+age(change.stamp)+'</span> ':'';}
+function card(i,change){
   const promo=i.anomaly?'Possible price error':i.status|| (i.discount?i.discount+'% off '+(i.regular&&Math.round(100*(1-i.price/i.regular))===i.discount?'list':'comparison'):'');
   return `<div class="row"><div class="thumb">${i.image?'<img loading="lazy" src="'+esc(i.image)+'" alt="">':esc(i.source[0])}</div>
     <div class="grow"><div class="meta">${esc(i.store||i.source)} ${i.retailer?'· '+esc(i.retailer):''} · ${age(i.published)} ${i.location?esc(i.location):""} ${i.live?'':'· Last seen '+age(i.seen)}</div>
     <button class="title" data-detail="${i.id}">${esc(i.title)}</button>
-    ${i.action?'<span class="badge">'+(i.action==='hidden'?'Hidden':'Purchased')+'</span> ':''}${i.target?.ceiling?'<span class="badge">Target '+usd(i.target.ceiling)+'</span> ':''}${!i.live&&i.active?'<span class="badge">Last known · unverified</span> ':''}${promo?'<span class="badge">'+promo+'</span> ':''}${i.watch?'<span class="badge">Watching</span> ':''}${i.peers.length?'<span class="badge">'+(i.peers.length+1)+' offers</span>':''}${i.location?'<small> '+esc(i.stock)+'</small>':''}</div>
-    <div class="price">${i.spark?.length>1?spark(i.spark):''}${usd(i.price)}${i.previous?'<small>Prev '+usd(i.previous)+'</small>':i.regular?'<small>List '+usd(i.regular)+'</small>':''}</div>
+    ${i.action?'<span class="badge">'+(i.action==='hidden'?'Hidden':'Purchased')+'</span> ':''}${i.target?.ceiling?'<span class="badge">Target '+usd(i.target.ceiling)+'</span> ':''}${!i.live&&i.active?'<span class="badge">Last known · unverified</span> ':''}${dropBadge(change)}${promo?'<span class="badge">'+promo+'</span> ':''}${i.watch?'<span class="badge">Watching</span> ':''}${i.peers.length?'<span class="badge">'+(i.peers.length+1)+' offers</span>':''}${i.location?'<small> '+esc(i.stock)+'</small>':''}</div>
+    <div class="price">${i.spark?.length>1?spark(i.spark):''}${usd(i.price)}${change?.type?'<small>'+(change.type==='observed'?'Observed before ':'List/reference ')+usd(change.from)+'</small>':i.previous?'<small>Prev '+usd(i.previous)+'</small>':i.regular?'<small>List '+usd(i.regular)+'</small>':''}</div>
     <button class="star" aria-label="${i.saved?'Unsave':'Save'}" data-save="${i.id}">${i.saved?'★':'☆'}</button>${link(i)}</div>`;
 }
 function refreshSourceHealth(current=currentOffers(currentSnapshot)){
@@ -100,10 +102,10 @@ function syncSources(current){
     if(values.includes(previous))select.value=previous;
   }
 }
-function currentCard(i){
+function currentCard(i,change){
   const kind=i.kind==='coupon'?'Coupon':i.kind==='giveaway'?'Free game':'Product offer';
   const label=i.kind==='coupon'?'Coupon':i.priceLabel||'See source';
-  return '<article class="row current-card"><div class="thumb" aria-hidden="true">'+esc(i.source[0])+'</div><div class="grow"><div class="meta">'+esc(i.source)+(i.merchant?' · '+esc(i.merchant):'')+'</div><div class="title">'+esc(i.title)+'</div><span class="badge">'+kind+'</span> <small>Current-only · no price history</small>'+
+  return '<article class="row current-card"><div class="thumb" aria-hidden="true">'+esc(i.source[0])+'</div><div class="grow"><div class="meta">'+esc(i.source)+(i.merchant?' · '+esc(i.merchant):'')+'</div><div class="title">'+esc(i.title)+'</div><span class="badge">'+kind+'</span> <small>Current-only · no price history</small> '+dropBadge(change)+
     (i.code?'<p><b>Code: '+esc(i.code)+'</b></p>':'')+(i.terms?'<p>'+esc(i.terms)+'</p>':'')+(i.discount?'<p>'+esc(i.discount)+'</p>':'')+(i.checked?'<p>Provider date: '+esc(i.checked)+'</p>':'')+
     (i.expiryText||i.expiry?'<p>Expiry: '+esc(i.expiryText||i.expiry)+'</p>':i.kind==='coupon'?'<p>Expiry not listed</p>':'')+
     (i.evidence?'<p>'+esc(i.evidenceType==='merchant'?'Merchant evidence':'Public listing evidence')+' · <a class="feed-evidence" href="'+esc(i.evidence)+'" target="_blank" rel="noopener noreferrer">Source</a></p>':'')+
@@ -122,6 +124,9 @@ function render(){
   $('#view').textContent=layout==='grid'?'List view':'Grid view';
   list.classList.toggle('grid',browse&&layout==='grid');
   $('#sort').hidden=$('#max').hidden=page==='Archive';
+  const dropMode=page==='Feed'&&mode==='Newest best drops';
+  $('#sort').disabled=dropMode;$('#sort').options[0].textContent=dropMode?'Newest / strongest drops':'Newest';
+  if(dropMode)$('#sort').selectedIndex=0;
   $('#filters').classList.toggle('archive',page==='Archive');
   controls(current);
   if(page==='Archive'){clearTimeout(archiveTimer);archiveTimer=setTimeout(loadArchive,180);return}
@@ -171,7 +176,24 @@ function render(){
   else if(dir) items.sort((a,b)=>a.price==null?1:b.price==null?-1:(a.price-b.price)*(dir===1?1:-1));
   if(page==='Feed'){
     const extra=current.rows.filter(i=>matchesCurrent(i,{mode,query:q,source:src,max,condition:$('#condition').value,score:$('#score').value,off:$('#off').value,saving:$('#saving').value}));
+    if(mode==='Newest best drops'){
+      const {observed,reported}=recentDropSections(items,extra);
+      const count=observed.length+reported.length;
+      info.textContent=observed.length+' observed price drops · '+reported.length+' provider-reported discounts · Last 7 days. Newest 24-hour groups first, largest percentage cuts within each group.';
+      const section=(title,rows,limit)=>rows.length?'<h2 class="drop-section">'+title+' ('+rows.length+')</h2>'+rows.slice(0,Math.max(0,limit)).map(({kind,i,change})=>kind==='native'?card(i,change):currentCard(i,change)).join(''):'';
+      list.innerHTML=section('Observed price drops',observed,feedLimit)||
+        '<div class="panel">No recent observed price drops yet. This section requires a recorded decrease on the same active listing.</div>';
+      if(feedLimit>observed.length)list.insertAdjacentHTML('beforeend',section('Recently reported discounts · not observed price drops',reported,feedLimit-observed.length));
+      if(count>feedLimit)list.insertAdjacentHTML('beforeend','<div class="panel group"><span>Showing '+feedLimit+' of '+count+'</span><button data-feed-more="1">Show 60 more</button></div>');
+      return;
+    }
     const combined=mergeDiscovery(items,extra,dir),counts=summarizeCurrent(extra);
+    if(mode==='Free giveaways'){
+      info.textContent=combined.length.toLocaleString()+' free giveaways and $0 offers · Check eligibility and expiry at the source.';
+      list.innerHTML=combined.slice(0,feedLimit).map(({kind,i})=>kind==='native'?card(i):currentCard(i)).join('')||'<div class="panel">No matching free giveaways currently available. Check your filters or return after the next scan.</div>';
+      if(combined.length>feedLimit)list.insertAdjacentHTML('beforeend','<div class="panel group"><span>Showing '+feedLimit+' of '+combined.length+'</span><button data-feed-more="1">Show 60 more</button></div>');
+      return;
+    }
     info.textContent=combined.length.toLocaleString()+' matching offers · '+items.filter(i=>i.live).length.toLocaleString()+' fresh tracked listings'+(items.some(i=>!i.live)?' · '+items.filter(i=>!i.live).length.toLocaleString()+' last-known tracked listings':'')+' · '+counts.deals.toLocaleString()+' current product offers · '+counts.giveaways.toLocaleString()+' free games · '+counts.coupons.toLocaleString()+' coupons. '+(dir>=3&&extra.length?'Current-only offers have no historical score and appear after tracked listings. ':'')+(stale?'Tracked prices may be stale. ':'')+'Confirm prices and terms at the source.';
     list.innerHTML=combined.slice(0,feedLimit).map(({kind,i})=>kind==='native'?card(i):currentCard(i)).join('')||'<div class="panel">No matching offers. Check your filters or source health.</div>';
     if(combined.length>feedLimit) list.insertAdjacentHTML('beforeend','<div class="panel group"><span>Showing '+Math.min(feedLimit,combined.length).toLocaleString()+' of '+combined.length.toLocaleString()+'</span><button data-feed-more="1">Show 60 more</button></div>');
@@ -221,7 +243,7 @@ $('#reset').onclick=()=>{for(const e of document.querySelectorAll('#filters inpu
 $('#view').onclick=()=>{layout=layout==='grid'?'list':'grid';localStorage.setItem('layout',layout);render()};
 
 const modes={
-  All:i=>true,'Current offers':i=>false,Coupons:i=>i.coupon||/promo code|coupon|rebate/i.test(i.title),'Price drops':i=>i.drop>0,'Unusual discounts':i=>i.rare,'Local leads':i=>/in.store|ymmv|local pickup|store pickup/i.test(i.title),Fresh:i=>Date.now()/1000-i.published<3600,Direct:i=>['Woot','Meh'].includes(i.source),Radar:i=>i.anomaly,
+  All:i=>true,'Free giveaways':i=>i.live&&freeGiveaway(i),'Newest best drops':i=>i.live,'Current offers':i=>false,Coupons:i=>i.coupon||/promo code|coupon|rebate/i.test(i.title),'Price drops':i=>i.drop>0,'Unusual discounts':i=>i.rare,'Local leads':i=>/in.store|ymmv|local pickup|store pickup/i.test(i.title),Fresh:i=>Date.now()/1000-i.published<3600,Direct:i=>['Woot','Meh'].includes(i.source),Radar:i=>i.anomaly,
   'Near lows':i=>i.status==='Near low', 'Open box':i=>/open.box|refurb|renewed/i.test(i.condition+' '+i.title),
   Local:i=>i.location&&(radius===99999||i.miles!=null&&i.miles<=radius),
   Clearance:i=>i.clearance||/clearance|liquidation/i.test(i.title),
@@ -313,6 +335,8 @@ function controls(current){
     };
   }
   if(mode==='Local leads')extra.innerHTML='<p>Public posts mentioning in-store deals. Availability near Hancock has not been confirmed.</p>';
+  if(mode==='Free giveaways')extra.innerHTML='<p>Free games and explicitly priced $0 offers, not coupons or free shipping.</p>';
+  if(mode==='Newest best drops')extra.innerHTML='<p>Recorded decreases first. Publisher reference-price discounts are listed separately and are not price-history evidence.</p>';
   if(mode==='Radar')extra.innerHTML='<p>Flags drops of 50% against the previous price, 60% against a prior median, or 70% against matched offers. Check for listing changes and conditions.</p>';
 }
 function intelligence(i,points,s){
@@ -365,7 +389,7 @@ async function update(clicked=false){
 }
 
 document.addEventListener('click',e=>{
-  if(e.target.dataset.mode){mode=e.target.dataset.mode;feedLimit=60;render()}
+  if(e.target.dataset.mode){mode=e.target.dataset.mode;feedLimit=60;if(['Free giveaways','Newest best drops'].includes(mode))$('#sort').selectedIndex=0;render()}
   if(e.target.id==='scan')update(true);
   if(['subscribe','unsubscribe'].includes(e.target.id))push(e.target.id==='subscribe');
   if(['quiet','records','returns','radar'].includes(e.target.id))post('/settings',Object.fromEntries(['quiet','records','returns','radar'].map(k=>[k,$('#'+k).checked])));

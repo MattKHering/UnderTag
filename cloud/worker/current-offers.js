@@ -1,3 +1,4 @@
+import {freeGiveaway} from './discovery-categories.js';
 // Current-only provider rows must never enter the history dashboard, archive or alert engine.
 const hosts={
   'GamerPower':['gamerpower.com','www.gamerpower.com'],
@@ -58,6 +59,8 @@ export function matchesCurrent(i,{mode='All',query='',source='',max='',condition
     case 'All':case 'Current offers':case 'Direct':return true;
     case 'Coupons':return i.kind==='coupon';
     case 'Games':return i.kind==='giveaway';
+    case 'Free giveaways':return freeGiveaway(i);
+    case 'Newest best drops':return i.kind==='deal';
     case 'Fresh':return i.stamp>0&&now/1000-i.stamp>=0&&now/1000-i.stamp<3600;
     case 'Clearance':return /clearance|liquidation/i.test(i.title);
     case 'Open box':return /open.box|refurb|renewed/i.test(i.title);
