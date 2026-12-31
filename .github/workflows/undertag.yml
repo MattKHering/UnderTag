@@ -29,7 +29,7 @@ jobs:
         run: |
           npm ci --ignore-scripts
           node scripts/bundle.mjs --pages
-          node --test scripts/test.mjs scripts/live-feeds.test.mjs scripts/current-offers.test.mjs
+          node --test scripts/test.mjs scripts/live-feeds.test.mjs scripts/current-offers.test.mjs scripts/publish-current.test.mjs
           node scripts/scan.mjs --verify
       - name: Scan authorized feeds
         working-directory: cloud
@@ -48,6 +48,7 @@ jobs:
           mkdir public
           cp index.html deals.json indexed-leads.json dashboard.js sw.js live.html live-feeds-ui.js public/
           node cloud/scripts/live-feeds.mjs public/live-feeds.json
+          node cloud/scripts/publish-current.mjs public
           mkdir -p public/cloud/worker
           cp cloud/worker/style.css public/cloud/worker/
       - uses: actions/upload-pages-artifact@v3

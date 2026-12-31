@@ -4,7 +4,7 @@ import {directory,accessInfo} from './source-directory.js';
 import {validateIndex,providerPosts} from './indexed-leads.js';
 import {currentOffers,matchesCurrent,summarizeCurrent,mergeDiscovery} from './current-offers.js';
 const pages=document.documentElement.hasAttribute('data-pages');
-let cached,indexed,currentSnapshot,feedLimit=60,leadQuery='',leadFilter='all';
+let cached,indexed,currentSnapshot=globalThis.__undertagCurrentSnapshot,feedLimit=60,leadQuery='',leadFilter='all';
 const $=s=>document.querySelector(s), list=$('#list'), dialog=$('dialog');
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const usd=n=>n==null?'—':(n/100).toLocaleString('en-US',{style:'currency',currency:'USD'});
@@ -34,12 +34,14 @@ async function load(reload=false){
       if(!res.ok)throw Error();
       const payload=await res.json();
       if(id!==request)return;
-      cached=payload;
+      const {currentOffers:publishedCurrent,...archivePayload}=payload;
+      if(pages&&publishedCurrent?.version===1)currentSnapshot=publishedCurrent;
+      cached=archivePayload;
       if(pages){
         // Auxiliary current-only snapshots are independent of the price-history archive.
         await Promise.allSettled([
           fetch('./indexed-leads.json',{cache:'no-cache',credentials:'omit',signal:AbortSignal.timeout(5000)}).then(async r=>{if(r.ok){const next=validateIndex(await r.json());if(id===request)indexed=next}}),
-          fetch('./live-feeds.json',{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(5000)}).then(async r=>{if(r.ok){const next=await r.json();if(id===request)currentSnapshot=next}})
+          ...(publishedCurrent?.version===1?[]:[fetch('./live-feeds.json',{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(5000)}).then(async r=>{if(r.ok){const next=await r.json();if(id===request&&next?.version===1)currentSnapshot=next}})])
         ]);
       }
     }

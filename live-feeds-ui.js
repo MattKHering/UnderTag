@@ -1,6 +1,6 @@
 const el=id=>document.getElementById(id);
 const feeds=el('feeds'),offers=el('offers'),summary=el('summary'),provider=el('provider'),query=el('query'),kind=el('kind'),more=el('more-offers');
-let snapshot=null,limit=40,loading=false;
+let snapshot=globalThis.__undertagCurrentSnapshot||null,limit=40,loading=false;
 const ttl=2*60*60*1000;
 function node(tag,text,cls){
   const n=document.createElement(tag);
@@ -69,9 +69,14 @@ function draw(){
 async function refresh(){
   if(loading)return;loading=true;el('refresh').disabled=true;
   try{
-    const response=await fetch('./live-feeds.json',{cache:'no-store'});
+    const response=await fetch('./deals.json',{cache:'no-store'});
     if(!response.ok)throw Error('snapshot unavailable');
-    snapshot=await response.json();
+    const data=await response.json();
+    if(data.currentOffers?.version===1)snapshot=data.currentOffers;
+    else{
+      const direct=await fetch('./live-feeds.json',{cache:'no-store'});
+      if(direct.ok){const next=await direct.json();if(next?.version===1)snapshot=next;}
+    }
   }catch{}finally{loading=false;el('refresh').disabled=false;draw();}
 }
 for(const control of [query,provider,kind])control.addEventListener(control===query?'input':'change',()=>{limit=40;draw();});
