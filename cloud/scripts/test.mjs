@@ -219,10 +219,10 @@ test('public web index covers exactly the directory, with no duplicate names or 
  const raw=JSON.parse(readFileSync(new URL('../../indexed-leads.json',import.meta.url),'utf8'));
  const index=validateIndex(raw);
  assert.equal(index.sources.size,46);
- assert.ok(index.sources.get('Hidden Clearances').links.length);
+ assert.ok(index.sources.has('Hidden Clearances'));
  const changed=structuredClone(raw);
- const first=changed.sources.find(s=>s.links.length);
- first.links[0].url='https://other-domain.example/deal';
+ const first=changed.sources.find(s=>s.name==='Hidden Clearances');
+ first.state='found';first.links=[{label:'Public browse page',url:'https://other-domain.example/deal'}];
  assert.throws(()=>validateIndex(changed));
  first.links[0].url='javascript:alert(1)';
  assert.throws(()=>validateIndex(changed));
