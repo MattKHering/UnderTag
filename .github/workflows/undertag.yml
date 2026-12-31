@@ -29,7 +29,7 @@ jobs:
         run: |
           npm ci --ignore-scripts
           node scripts/bundle.mjs --pages
-          node --test scripts/test.mjs scripts/live-feeds.test.mjs scripts/current-offers.test.mjs scripts/publish-current.test.mjs
+          node --test scripts/test.mjs scripts/live-feeds.test.mjs scripts/current-offers.test.mjs scripts/publish-current.test.mjs scripts/live-api.test.mjs
           node scripts/scan.mjs --verify
       - name: Scan authorized feeds
         working-directory: cloud
@@ -40,9 +40,9 @@ jobs:
       - run: |
           git config user.name github-actions[bot]
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          git add deals.json
+          git add deals.json dashboard.js
           if ! git diff --cached --quiet; then
-            git commit -m "Refresh public deal observations"
+            git commit -m "Refresh public observations and dashboard bundle"
             git push origin HEAD:main
           fi
           mkdir public
@@ -50,7 +50,7 @@ jobs:
           node cloud/scripts/live-feeds.mjs public/live-feeds.json
           node cloud/scripts/publish-current.mjs public
           mkdir -p public/cloud/worker
-          cp cloud/worker/style.css public/cloud/worker/
+          cp cloud/worker/style.css cloud/worker/live-api.js public/cloud/worker/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public

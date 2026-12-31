@@ -3,8 +3,9 @@ import {game} from './feeds.js';
 import {directory,accessInfo} from './source-directory.js';
 import {validateIndex,providerPosts} from './indexed-leads.js';
 import {currentOffers,matchesCurrent,summarizeCurrent,mergeDiscovery} from './current-offers.js';
+import {readLiveProviders,needDirectFallback,liveProviders} from './live-api.js';
 const pages=document.documentElement.hasAttribute('data-pages');
-let cached,indexed,currentSnapshot=globalThis.__undertagCurrentSnapshot,feedLimit=60,leadQuery='',leadFilter='all';
+let cached,indexed,currentSnapshot=globalThis.__undertagCurrentSnapshot,feedLimit=60,leadQuery='',leadFilter='all',directAttempt=0,directLoading=false;
 const $=s=>document.querySelector(s), list=$('#list'), dialog=$('dialog');
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const usd=n=>n==null?'—':(n/100).toLocaleString('en-US',{style:'currency',currency:'USD'});
@@ -26,22 +27,32 @@ window.addEventListener('hashchange',()=>{
   const active=$('nav .active');if(active)reveal(active);
 });
 function toast(msg){$('#toast').textContent=msg;setTimeout(()=>$('#toast').textContent='',4200)}
+function adoptCurrent(next){
+  if(next?.version===1&&Array.isArray(next.sources)&&Number.isFinite(next.generated)&&(!currentSnapshot?.generated||next.generated>=currentSnapshot.generated))currentSnapshot=next;
+}
+async function refreshDirectIfNeeded(){
+  if(!pages||directLoading||!needDirectFallback(currentSnapshot)||Date.now()-directAttempt<30*60000)return;
+  directAttempt=Date.now();directLoading=true;
+  if(data&&!dialog.open&&!document.activeElement.closest('form,#extra'))render();
+  try{const next=await readLiveProviders();if(needDirectFallback(currentSnapshot))adoptCurrent(next);}
+  finally{directLoading=false;if(data&&!dialog.open&&!document.activeElement.closest('form,#extra'))render();}
+}
 async function load(reload=false){
   const id=++request;
   try{
     if(!cached||reload){
-      const res=await fetch(pages?'./deals.json':'/data',{cache:'no-cache',credentials:'omit'});
+      const res=await fetch(pages?'./deals.json':'/data',{cache:'no-store',credentials:'omit'});
       if(!res.ok)throw Error();
       const payload=await res.json();
       if(id!==request)return;
       const {currentOffers:publishedCurrent,...archivePayload}=payload;
-      if(pages&&publishedCurrent?.version===1)currentSnapshot=publishedCurrent;
+      if(pages)adoptCurrent(publishedCurrent);
       cached=archivePayload;
       if(pages){
         // Auxiliary current-only snapshots are independent of the price-history archive.
         await Promise.allSettled([
           fetch('./indexed-leads.json',{cache:'no-cache',credentials:'omit',signal:AbortSignal.timeout(5000)}).then(async r=>{if(r.ok){const next=validateIndex(await r.json());if(id===request)indexed=next}}),
-          ...(publishedCurrent?.version===1?[]:[fetch('./live-feeds.json',{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(5000)}).then(async r=>{if(r.ok){const next=await r.json();if(id===request&&next?.version===1)currentSnapshot=next}})])
+          ...(publishedCurrent?.version===1?[]:[fetch('./live-feeds.json',{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(5000)}).then(async r=>{if(r.ok){const next=await r.json();if(id===request)adoptCurrent(next)}})])
         ]);
       }
     }
@@ -58,7 +69,8 @@ async function load(reload=false){
     lastAlert=latest?.id||0;
     refreshSourceHealth();
     if(!document.activeElement.closest('form,#extra') && !dialog.open) render();
-  }catch{$('#stamp').textContent='OFFLINE • DISPLAYED DATA MAY BE STALE'}
+    if(pages)void refreshDirectIfNeeded();
+  }catch{$('#stamp').textContent='OFFLINE • DISPLAYED DATA MAY BE STALE';if(pages&&data)void refreshDirectIfNeeded();}
 }
 async function post(path,body){
   try{
@@ -72,12 +84,12 @@ function card(i){
   return `<div class="row"><div class="thumb">${i.image?'<img loading="lazy" src="'+esc(i.image)+'" alt="">':esc(i.source[0])}</div>
     <div class="grow"><div class="meta">${esc(i.store||i.source)} ${i.retailer?'· '+esc(i.retailer):''} · ${age(i.published)} ${i.location?esc(i.location):""} ${i.live?'':'· Last seen '+age(i.seen)}</div>
     <button class="title" data-detail="${i.id}">${esc(i.title)}</button>
-    ${i.action?'<span class="badge">'+(i.action==='hidden'?'Hidden':'Purchased')+'</span> ':''}${i.target?.ceiling?'<span class="badge">Target '+usd(i.target.ceiling)+'</span> ':''}${promo?'<span class="badge">'+promo+'</span> ':''}${i.watch?'<span class="badge">Watching</span> ':''}${i.peers.length?'<span class="badge">'+(i.peers.length+1)+' offers</span>':''}${i.location?'<small> '+esc(i.stock)+'</small>':''}</div>
+    ${i.action?'<span class="badge">'+(i.action==='hidden'?'Hidden':'Purchased')+'</span> ':''}${i.target?.ceiling?'<span class="badge">Target '+usd(i.target.ceiling)+'</span> ':''}${!i.live&&i.active?'<span class="badge">Last known · unverified</span> ':''}${promo?'<span class="badge">'+promo+'</span> ':''}${i.watch?'<span class="badge">Watching</span> ':''}${i.peers.length?'<span class="badge">'+(i.peers.length+1)+' offers</span>':''}${i.location?'<small> '+esc(i.stock)+'</small>':''}</div>
     <div class="price">${i.spark?.length>1?spark(i.spark):''}${usd(i.price)}${i.previous?'<small>Prev '+usd(i.previous)+'</small>':i.regular?'<small>List '+usd(i.regular)+'</small>':''}</div>
     <button class="star" aria-label="${i.saved?'Unsave':'Save'}" data-save="${i.id}">${i.saved?'★':'☆'}</button>${link(i)}</div>`;
 }
 function refreshSourceHealth(current=currentOffers(currentSnapshot)){
-  const direct=current.sources;
+  const direct=pages?liveProviders.map(p=>current.sources.find(s=>s.name===p.name)||{name:p.name,state:'Pending',count:0}):current.sources;
   $('#health').textContent='● '+(data.sources.filter(s=>s.state==='Online').length+direct.filter(s=>s.state==='Online').length)+' / '+(data.sources.length+direct.length)+' sources';
 }
 function syncSources(current){
@@ -102,7 +114,8 @@ function render(){
   const current=currentOffers(currentSnapshot);syncSources(current);refreshSourceHealth(current);
   document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
   $('#heading').textContent=names[page];
-  $('#stamp').textContent='LAST SCAN  /  '+date(Math.max(0,...data.sources.map(s=>s.checked||0)))+(data.sources.some(s=>s.state==='Online')?'':' · STALE — CHECK SOURCES');
+  const lastScan=Math.max(0,...data.sources.map(s=>s.checked||0));
+  $('#stamp').textContent='SERVER SCAN  /  '+date(lastScan)+(data.sources.some(s=>s.state==='Online')?'':' · DELAYED — LAST KNOWN PRICES');
   $('#filters').style.display=['Alerts','Sources','Leads'].includes(page)?'none':'';
   const browse=['Feed','Saved','Lows'].includes(page);
   $('#more').hidden=!browse;
@@ -122,7 +135,7 @@ function render(){
       <p>${s.count??0} listings · Last successful scan ${date(s.success)}</p>${esc(s.error||'')}
       ${s.source==='Store reports'?'<p>Optional authorized price feed. Set STORE_FEED_URL to enable.</p>':s.source==='Woot'?'<p>First page only. Set WOOT_API_KEY on the server to enable.</p>':''}</div>`).join('');
 
-    if(pages) list.insertAdjacentHTML('beforeend','<h2>Direct current feeds</h2><p>These offers are shown in Discover but not used for all-time-low records.</p>'+current.sources.map(s=>'<div class="panel"><b>'+esc(s.name)+'</b> · '+esc(s.state)+'<p>'+s.count+' current offers · Last check '+date(s.checked/1000)+'</p>'+esc(s.error||'')+(s.home?' '+link({url:s.home},'Provider'):'')+'</div>').join('')+'<div class="panel"><a href="./live.html">Full direct-feed details and live Fazy search</a></div>');
+    if(pages) list.insertAdjacentHTML('beforeend','<h2>Direct current feeds</h2><p>These offers are shown in Discover but not used for all-time-low records.</p>'+liveProviders.map(p=>current.sources.find(s=>s.name===p.name)||{name:p.name,state:'Pending',home:p.home,count:0,checked:0}).map(s=>'<div class="panel"><b>'+esc(s.name)+'</b> · '+esc(s.state)+'<p>'+s.count+' current offers · Last check '+date(s.checked/1000)+'</p>'+esc(s.error||'')+(s.home?' '+link({url:s.home},'Provider'):'')+'</div>').join('')+'<div class="panel"><a href="./live.html">Full direct-feed details and live Fazy search</a></div>');
     const healthByName=new Map(data.sources.map(s=>[s.source,s]));
     const directoryHtml=directory.map(([category,entries],idx)=>'<details class="panel" '+(idx===0?'open':'')+'><summary><b>'+esc(category)+' ('+entries.length+')</b></summary>'+entries.map(([name,url,note])=>{
       const api=healthByName.get(name+' API'),health=api||healthByName.get(name),status=api?'API · '+api.state:health?health.state:'API approval needed';
@@ -148,8 +161,8 @@ function render(){
     return;
   }
   const q=$('#search').value.toLowerCase().trim(),src=$('#source').value,max=$('#max').value;
-  const stale=!data.items.some(x=>x.live);
-  const items=data.items.filter(i=>visible(i)&&(page==='Saved'?i.saved:!i.duplicate&&(i.live||page==='Feed'&&stale&&i.active&&i.source!=='My stores')&&i.action!=='hidden')&&(page!=='Lows'||lowFilters[lowMode](i))
+  const stale=data.items.some(x=>x.active&&!x.live&&x.source!=='My stores');
+  const items=data.items.filter(i=>visible(i)&&(page==='Saved'?i.saved:!i.duplicate&&(i.live||page==='Feed'&&['All','Clearance','Direct','Coupons','Games','Open box','Local leads'].includes(mode)&&i.active&&i.source!=='My stores')&&i.action!=='hidden')&&(page!=='Lows'||lowFilters[lowMode](i))
       &&(!$('#condition').value||i.condition===$('#condition').value)&&i.score>=Number($('#score').value)&&i.discount>=Number($('#off').value)&&i.savings>=Math.round(100*Number($('#saving').value))
       &&(!src||src===i.source)&&(!max||(i.price!=null&&i.price<=Math.round(max*100)))
       &&(i.title+' '+(i.product||'')+' '+(i.retailer||'')+' '+i.source+' '+(i.store||'')+' '+(i.code||'')+' '+(i.sku||'')).toLowerCase().includes(q));
@@ -159,7 +172,7 @@ function render(){
   if(page==='Feed'){
     const extra=current.rows.filter(i=>matchesCurrent(i,{mode,query:q,source:src,max,condition:$('#condition').value,score:$('#score').value,off:$('#off').value,saving:$('#saving').value}));
     const combined=mergeDiscovery(items,extra,dir),counts=summarizeCurrent(extra);
-    info.textContent=combined.length.toLocaleString()+' matching offers · '+items.length.toLocaleString()+' tracked listings · '+counts.deals.toLocaleString()+' current product offers · '+counts.giveaways.toLocaleString()+' free games · '+counts.coupons.toLocaleString()+' coupons. '+(dir>=3&&extra.length?'Current-only offers have no historical score and appear after tracked listings. ':'')+(stale?'Tracked prices may be stale. ':'')+'Confirm prices and terms at the source.';
+    info.textContent=combined.length.toLocaleString()+' matching offers · '+items.filter(i=>i.live).length.toLocaleString()+' fresh tracked listings'+(items.some(i=>!i.live)?' · '+items.filter(i=>!i.live).length.toLocaleString()+' last-known tracked listings':'')+' · '+counts.deals.toLocaleString()+' current product offers · '+counts.giveaways.toLocaleString()+' free games · '+counts.coupons.toLocaleString()+' coupons. '+(dir>=3&&extra.length?'Current-only offers have no historical score and appear after tracked listings. ':'')+(stale?'Tracked prices may be stale. ':'')+'Confirm prices and terms at the source.';
     list.innerHTML=combined.slice(0,feedLimit).map(({kind,i})=>kind==='native'?card(i):currentCard(i)).join('')||'<div class="panel">No matching offers. Check your filters or source health.</div>';
     if(combined.length>feedLimit) list.insertAdjacentHTML('beforeend','<div class="panel group"><span>Showing '+Math.min(feedLimit,combined.length).toLocaleString()+' of '+combined.length.toLocaleString()+'</span><button data-feed-more="1">Show 60 more</button></div>');
     return;
@@ -252,7 +265,9 @@ function renderIndexed(){
 
 function controls(current){
   const home=page==='Feed',live=data.items.filter(i=>i.live&&!i.duplicate&&i.action!=='hidden'),counts=summarizeCurrent(current.rows);
-  $('#tools').innerHTML=home?`<div class="group"><span><b>${(live.length+counts.total).toLocaleString()} active offers</b></span><span>${live.length.toLocaleString()} tracked listings · ${(counts.deals+counts.giveaways).toLocaleString()} current deals &amp; free games · ${counts.coupons.toLocaleString()} coupons${pages&&!current.sources.length?' · Direct snapshot unavailable':''}</span><span>${live.filter(i=>i.status==='New low').length} new lows · ${live.filter(i=>i.anomaly).length} possible errors</span><button id="scan">Refresh</button></div>`:'';
+  const known=data.items.filter(i=>i.active&&!i.live&&!i.duplicate&&i.action!=='hidden'&&i.source!=='My stores').length;
+  const status=directLoading?' · Checking public feeds…':pages&&!counts.total?' · Current feeds unavailable or delayed':'';
+  $('#tools').innerHTML=home?`<div class="group"><span><b>${(live.length+counts.total).toLocaleString()} current offers</b>${known?' · '+known.toLocaleString()+' last-known tracked listings':''}</span><span>${live.length.toLocaleString()} fresh tracked listings · ${(counts.deals+counts.giveaways).toLocaleString()} current deals &amp; free games · ${counts.coupons.toLocaleString()} coupons${status}</span><span>${live.filter(i=>i.status==='New low').length} new lows · ${live.filter(i=>i.anomaly).length} possible errors</span><button id="scan">Refresh</button></div>`:'';
   const tabs=$('#tabs'), field=home?'mode':page==='Lows'?'low':'';
   // Only replace buttons when switching pages. Refreshes must keep focus and scroll position.
   if(tabs.dataset.field!==field){

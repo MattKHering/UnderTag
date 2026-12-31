@@ -1,6 +1,8 @@
+import {readLiveProviders,needDirectFallback} from './cloud/worker/live-api.js?v=20261231-r2';
 const el=id=>document.getElementById(id);
 const feeds=el('feeds'),offers=el('offers'),summary=el('summary'),provider=el('provider'),query=el('query'),kind=el('kind'),more=el('more-offers');
-let snapshot=globalThis.__undertagCurrentSnapshot||null,limit=40,loading=false;
+let snapshot=globalThis.__undertagCurrentSnapshot||null,limit=40,loading=false,directAttempt=0;
+function adopt(next){if(next?.version===1&&Array.isArray(next.sources)&&Number.isFinite(next.generated)&&(!snapshot?.generated||next.generated>=snapshot.generated))snapshot=next;}
 const ttl=2*60*60*1000;
 function node(tag,text,cls){
   const n=document.createElement(tag);
@@ -72,12 +74,13 @@ async function refresh(){
     const response=await fetch('./deals.json',{cache:'no-store'});
     if(!response.ok)throw Error('snapshot unavailable');
     const data=await response.json();
-    if(data.currentOffers?.version===1)snapshot=data.currentOffers;
+    if(data.currentOffers?.version===1)adopt(data.currentOffers);
     else{
       const direct=await fetch('./live-feeds.json',{cache:'no-store'});
-      if(direct.ok){const next=await direct.json();if(next?.version===1)snapshot=next;}
+      if(direct.ok){const next=await direct.json();adopt(next);}
     }
-  }catch{}finally{loading=false;el('refresh').disabled=false;draw();}
+  }catch{}
+  try{if(needDirectFallback(snapshot)&&Date.now()-directAttempt>=30*60000){directAttempt=Date.now();draw();const next=await readLiveProviders();if(needDirectFallback(snapshot))adopt(next);}}catch{}finally{loading=false;el('refresh').disabled=false;draw();}
 }
 for(const control of [query,provider,kind])control.addEventListener(control===query?'input':'change',()=>{limit=40;draw();});
 more.addEventListener('click',()=>{limit+=40;draw();});
