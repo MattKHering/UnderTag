@@ -66,8 +66,8 @@ export const liveProviders=[
 
 // Browser-only fallback: fetch documented public endpoints directly. CORS restrictions
 // are honored. No proxies, credentials, persistence, or attempts to bypass access controls.
-export async function readLiveProviders(fetcher=fetch,now=Date.now()){
-  const sources=await Promise.all(liveProviders.map(async s=>{
+export async function readLiveProviders(fetcher=fetch,now=Date.now(),names=liveProviders.map(s=>s.name)){
+  const sources=await Promise.all(liveProviders.filter(s=>names.includes(s.name)).map(async s=>{
     const checked=now;
     try{
       const response=await fetcher(s.url,{mode:'cors',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',headers:{Accept:'application/json'},redirect:'follow',signal:AbortSignal.timeout(12000)});
@@ -95,4 +95,35 @@ export async function readLiveProviders(fetcher=fetch,now=Date.now()){
 export function needDirectFallback(snapshot,now=Date.now()){
   if(snapshot?.version!==1||!Array.isArray(snapshot.sources))return true;
   return !snapshot.sources.some(s=>s.state==='ok'&&s.count>0&&Number.isFinite(s.checked)&&s.checked>now-2*3600000&&s.checked<=now+300000);
+}
+
+// Merge by actual provider check time, never by generated wrapper time. Failed
+// CORS requests must not erase a still-valid published offer snapshot.
+export function mergeLiveSnapshots(previous,next,{browser=false,now=Date.now()}={}){
+  if(next?.version!==1||!Array.isArray(next.sources)||!Number.isFinite(next.generated))return previous;
+  const known=new Set(liveProviders.map(s=>s.name)),rows=new Map();
+  if(previous?.version===1&&Array.isArray(previous.sources))for(const s of previous.sources)if(s&&known.has(s.name))rows.set(s.name,s);
+  for(const s of next.sources){
+    if(!s||!known.has(s.name)||!Number.isFinite(s.checked)||s.checked>now+300000)continue;
+    const old=rows.get(s.name);
+    if(old?.checked>s.checked)continue;
+    if(browser&&s.state==='error'&&old?.state==='ok'&&now-old.checked<7200000)continue;
+    rows.set(s.name,s);
+  }
+  return {version:1,generated:Math.max(previous?.generated||0,next.generated),sources:[...rows.values()]};
+}
+export function delayedPrioritySources(snapshot,now=Date.now()){
+  // Only the two lightweight, documented priority APIs on manual refresh.
+  // Never accelerate the coupon bulk feed or blocked native sources here.
+  return ['GamerPower','Actually Useful Deals'].filter(name=>{
+    const s=snapshot?.sources?.find(x=>x.name===name);
+    return !Number.isFinite(s?.checked)||now-s.checked>=(s.state==='error'?30:5)*60000;
+  });
+}
+export function latestServerScan(sources){
+  return Math.max(0,...(sources||[]).map(s=>Number.isFinite(s.checked)?s.checked:0));
+}
+export function isScanDelayed(sources,now=Date.now()/1000){
+  const last=latestServerScan(sources);
+  return !last||now-last>=600;
 }

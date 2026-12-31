@@ -3,7 +3,7 @@ import {game} from './feeds.js';
 import {directory,accessInfo} from './source-directory.js';
 import {validateIndex,providerPosts} from './indexed-leads.js';
 import {currentOffers,matchesCurrent,summarizeCurrent,mergeDiscovery} from './current-offers.js';
-import {readLiveProviders,needDirectFallback,liveProviders} from './live-api.js';
+import {readLiveProviders,needDirectFallback,liveProviders,mergeLiveSnapshots,delayedPrioritySources,latestServerScan,isScanDelayed} from './live-api.js';
 import {freeGiveaway,recentDropSections} from './discovery-categories.js';
 const pages=document.documentElement.hasAttribute('data-pages');
 let cached,indexed,currentSnapshot=globalThis.__undertagCurrentSnapshot,feedLimit=60,leadQuery='',leadFilter='all',directAttempt=0,directLoading=false;
@@ -30,15 +30,25 @@ window.addEventListener('hashchange',()=>{
   const active=$('nav .active');if(active)reveal(active);
 });
 function toast(msg){$('#toast').textContent=msg;setTimeout(()=>$('#toast').textContent='',4200)}
-function adoptCurrent(next){
-  if(next?.version===1&&Array.isArray(next.sources)&&Number.isFinite(next.generated)&&(!currentSnapshot?.generated||next.generated>=currentSnapshot.generated))currentSnapshot=next;
+function adoptCurrent(next){currentSnapshot=mergeLiveSnapshots(currentSnapshot,next);}
+function showServerStamp(){
+  if(!data||page==='Leads')return;
+  const lastScan=latestServerScan(data.sources);
+  $('#stamp').textContent='SERVER SCAN / '+date(lastScan)+(lastScan?' · '+age(lastScan):'')+(isScanDelayed(data.sources)?' · DELAYED':'');
+  $('#stamp').classList.toggle('scan-delayed',isScanDelayed(data.sources));
 }
-async function refreshDirectIfNeeded(){
-  if(!pages||directLoading||!needDirectFallback(currentSnapshot)||Date.now()-directAttempt<30*60000)return;
+async function refreshDirectIfNeeded(manual=false){
+  const delayed=manual&&data&&isScanDelayed(data.sources);
+  if(!pages||directLoading||(!delayed&&!needDirectFallback(currentSnapshot))||Date.now()-directAttempt<(delayed?15:30)*60000)return null;
+  const names=delayed?delayedPrioritySources(currentSnapshot):liveProviders.map(s=>s.name);
+  if(!names.length)return null;
   directAttempt=Date.now();directLoading=true;
   if(data&&!dialog.open&&!document.activeElement.closest('form,#extra'))render();
-  try{const next=await readLiveProviders();if(needDirectFallback(currentSnapshot))adoptCurrent(next);}
-  finally{directLoading=false;if(data&&!dialog.open&&!document.activeElement.closest('form,#extra'))render();}
+  try{
+    const next=await readLiveProviders(fetch,Date.now(),names);
+    currentSnapshot=mergeLiveSnapshots(currentSnapshot,next,{browser:true});
+    return {checked:next.sources.length,usable:next.sources.filter(s=>s.state==='ok'||s.state==='empty').length};
+  }finally{directLoading=false;if(data&&!dialog.open&&!document.activeElement.closest('form,#extra'))render();}
 }
 async function load(reload=false){
   const id=++request;
@@ -119,8 +129,7 @@ function render(){
   const current=currentOffers(currentSnapshot);syncSources(current);refreshSourceHealth(current);
   document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
   $('#heading').textContent=names[page];
-  const lastScan=Math.max(0,...data.sources.map(s=>s.checked||0));
-  $('#stamp').textContent='SERVER SCAN  /  '+date(lastScan)+(data.sources.some(s=>s.state==='Online')?'':' · DELAYED — LAST KNOWN PRICES');
+  showServerStamp();
   $('#filters').style.display=['Alerts','Sources','Leads'].includes(page)?'none':'';
   const browse=['Feed','Saved','Lows'].includes(page);
   $('#more').hidden=!browse;
@@ -260,7 +269,7 @@ function reveal(button){
 }
 
 function renderIndexed(){
-  $('#stamp').textContent='WEB INDEX / '+date(indexed?.updated);
+  $('#stamp').classList.remove('scan-delayed');$('#stamp').textContent='WEB INDEX / '+date(indexed?.updated);
   const all=directory.flatMap(([category,sites])=>sites.map(([name,url])=>{
     const index=indexed?.sources.get(name),health=data.sources.find(s=>s.source===name+' API')||data.sources.find(s=>s.source===name);
     return {category,name,url,index,health,...providerPosts(name,data.items)};
@@ -387,8 +396,16 @@ async function push(enable){
   else toast('Alerts disabled');
 }
 async function update(clicked=false){
+  const before=data?latestServerScan(data.sources):0;
   await load(true);
-  if(clicked&&data)toast('Showing the latest available observations');
+  if(!clicked||!data)return;
+  const last=latestServerScan(data.sources);
+  if(last>before){toast('New server scan loaded · '+age(last));return;}
+  if(!isScanDelayed(data.sources)){toast('Server scan unchanged · '+age(last));return;}
+  toast('Server scan delayed · '+(last?age(last):'not yet scanned')+'. Checking eligible public APIs.');
+  const direct=await refreshDirectIfNeeded(true);
+  if(direct?.usable)toast('Direct browser check succeeded for '+direct.usable+' public feed(s). Server scan still delayed.');
+  else toast('No new server scan yet. Last scan '+(last?age(last):'unavailable')+'.');
 }
 
 document.addEventListener('click',e=>{
@@ -408,6 +425,7 @@ const lowFilters={
 load();
 async function pollPublished(){
   if(document.visibilityState!=='visible'||pollingPublished)return;
+  if(pages)showServerStamp();
   if(!pages){await update();return;}
   pollingPublished=true;
   try{

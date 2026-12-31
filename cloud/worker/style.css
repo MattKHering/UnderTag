@@ -50,3 +50,5 @@ nav::-webkit-scrollbar{display:none}
 
 /* Section headings span the deal grid without changing individual card layouts. */
 .drop-section{grid-column:1/-1;margin:16px 0 4px;font-size:1.05rem;line-height:1.35}
+
+#stamp.scan-delayed{color:#ffca7a;font-weight:700}
