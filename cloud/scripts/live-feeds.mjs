@@ -3,7 +3,9 @@ import {pathToFileURL} from 'node:url';
 
 import {liveProviders as sources} from '../worker/live-api.js';
 export {giveaways,coupons,usefulDeals,scoopDeals} from '../worker/live-api.js';
-// One bounded request per provider per scheduled run. Do not crawl or follow redirects to new hosts.
+// One bounded request per eligible provider. Do not crawl or follow redirects to new hosts.
+export const intervals={GamerPower:15*60000,'Actually Useful Deals':15*60000,DiscountsPlease:30*60000,Scoopdeals:30*60000};
+const priorOrigin='https://mattkhering.github.io/UnderTag/';
 async function fetchJson(src,fetcher){
   const response=await fetcher(src.url,{headers:{Accept:'application/json','User-Agent':'UnderTag/1.0 (public deal feed reader)'},redirect:'follow',signal:AbortSignal.timeout(20000)});
   if(!response.ok)throw Error('HTTP '+response.status);
@@ -19,9 +21,31 @@ async function fetchJson(src,fetcher){
   }
   try{return JSON.parse(Buffer.concat(buffers).toString('utf8'));}catch{throw Error('Invalid JSON');}
 }
-export async function scan(fetcher=fetch){
+// Reuse only a recently published, correctly shaped snapshot from our own Pages site.
+// Keep original checked timestamps; republishing is not a new provider observation.
+export async function readPublished(fetcher=fetch){
+  for(const path of ['live-feeds.json','deals.json']){
+    try{
+      const raw=await fetchJson({url:priorOrigin+path},fetcher);
+      const snapshot=path==='deals.json'?raw.currentOffers:raw;
+      if(snapshot?.version===1&&Array.isArray(snapshot.sources))return snapshot;
+    }catch{}
+  }
+  return null;
+}
+function reusable(src,previous,now){
+  if(previous?.version!==1||!Array.isArray(previous.sources))return null;
+  const prior=previous.sources.find(s=>s?.name===src.name);
+  if(!prior||prior.home!==src.home||!Number.isFinite(prior.checked)||prior.checked>now||now-prior.checked>=intervals[src.name])return null;
+  if(!['ok','error','empty'].includes(prior.state)||!Array.isArray(prior.rows)||prior.rows.length!==prior.count||prior.rows.length>1500)return null;
+  if((prior.state==='ok')!==Boolean(prior.count))return null;
+  return prior;
+}
+export async function scan(fetcher=fetch,{previous=null,now=Date.now()}={}){
   const results=await Promise.all(sources.map(async(src)=>{
-    const checked=Date.now();
+    const cached=reusable(src,previous,now);
+    if(cached)return cached;
+    const checked=now;
     try{
       const raw=await fetchJson(src,fetcher),rows=src.parse(raw);
       return {name:src.name,home:src.home,checked,state:rows.length?'ok':'empty',count:rows.length,rows};
@@ -33,7 +57,8 @@ export async function scan(fetcher=fetch){
   return {version:1,generated:Date.now(),sources:results};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
-  const snapshot=await scan();
-  console.table(snapshot.sources.map(({name,state,count,error})=>({name,state,count,error})));
+  const previous=process.argv.includes('--reuse-published')?await readPublished():null;
+  const snapshot=await scan(fetch,{previous});
+  console.table(snapshot.sources.map(({name,state,count,error,checked})=>({name,state,count,error,checked:new Date(checked).toISOString()})));
   await writeFile(process.argv[2]||'live-feeds.json',JSON.stringify(snapshot)+'\n');
 }

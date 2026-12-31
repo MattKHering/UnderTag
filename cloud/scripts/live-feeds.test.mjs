@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {giveaways,coupons,usefulDeals,scoopDeals,scan} from './live-feeds.mjs';
+import {giveaways,coupons,usefulDeals,scoopDeals,scan,readPublished} from './live-feeds.mjs';
 test('GamerPower game giveaway, status and URL',()=>{
  const valid={id:1,title:'Game',gamerpower_url:'https://www.gamerpower.com/game',status:'Active',type:'Game',worth:'$10',platforms:'PC'};
  assert.equal(giveaways([valid])[0].price,'Free giveaway');
@@ -23,4 +23,24 @@ test('Scoopdeals: never show an unstamped price',()=>{
 test('scans fail independently without inventing rows',async()=>{
  const x=await scan(async url=>url.includes('gamerpower')?Response.json([{id:1,title:'Game',gamerpower_url:'https://www.gamerpower.com/game',status:'Active',type:'Game'}]):new Response('blocked',{status:403}));
  assert.equal(x.sources.length,4);assert.equal(x.sources[0].state,'ok');assert.equal(x.sources[1].state,'error');assert.equal(x.sources[1].count,0);
+});
+
+test('fast scheduled scans reuse eligible published feed rows without resetting provider check time',async()=>{
+ const start=Date.now()-20*60*1000;
+ const previous=await scan(async url=>url.includes('gamerpower')?Response.json([{id:1,title:'Game',gamerpower_url:'https://www.gamerpower.com/game',status:'Active',type:'Game'}]):new Response('blocked',{status:403}),{now:start});
+ const calls=[];
+ const next=await scan(async url=>{calls.push(url);return new Response('blocked',{status:403})},{previous,now:start+20*60*1000});
+ assert.equal(calls.length,2);
+ assert.ok(calls.some(u=>u.includes('gamerpower')));
+ assert.ok(calls.some(u=>u.includes('actuallyusefuldeals')));
+ assert.equal(next.sources.find(s=>s.name==='DiscountsPlease').checked,start);
+ assert.equal(next.sources.find(s=>s.name==='Scoopdeals').checked,start);
+ assert.equal(next.sources.find(s=>s.name==='GamerPower').checked,start+20*60*1000);
+});
+test('published snapshot fallback is restricted to the existing UnderTag Pages origin',async()=>{
+ const snap={version:1,sources:[]};
+ const visited=[];
+ const result=await readPublished(async url=>{visited.push(url);return url.endsWith('/deals.json')?Response.json({currentOffers:snap}):new Response('missing',{status:404})});
+ assert.deepEqual(result,snap);
+ assert.deepEqual(visited,['https://mattkhering.github.io/UnderTag/live-feeds.json','https://mattkhering.github.io/UnderTag/deals.json']);
 });
